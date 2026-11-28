@@ -255,7 +255,6 @@ button,input{font:inherit}button{cursor:pointer}
  <div class="notice profile-about">Welcome to ANV VERSE — mine, earn and grow with the community. Track your ANV rewards, mining progress and eligible activities in one place.</div>
  <div class="section-title profile-details-title">Need Help?</div>
  <button class="action profile-support" style="width:100%" onclick="contactSupport()">✉ CONTACT SUPPORT</button>
- <div class="notice support-note">Our Telegram support team is available at @Vertusq. Your Telegram ID will be included in the message.</div>
 </section>
 
 <section class="page" id="history">
@@ -486,4 +485,4 @@ async function loadHistory(){const a=document.getElementById('anvHistoryList'),w
 (async()=>{try{await authenticate();const dailyAdTask=maybeShowDailyOpenAd();await loadAll();dailyAdTask.catch(e=>console.warn('Daily ad task failed:',e))}catch(e){console.error(e);if(initData)toast(e.message)}finally{document.getElementById('appLoader')?.classList.add('hidden')}})();
 </script>
 </body>
- </html>
+</html>
