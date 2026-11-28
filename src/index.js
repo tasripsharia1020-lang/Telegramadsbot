@@ -16,11 +16,11 @@ const cfg = {
   appUrl: process.env.APP_URL.replace(/\/$/, ''),
   targetChatId: process.env.TARGET_CHAT_ID || '@adseearn',
   targetChatUrl: process.env.TARGET_CHAT_URL || 'https://t.me/adseearn',
-  minimumWithdrawal: 1000000, // legacy USDT: $1 in micro-USDT
-  joinReward: 50000,          // legacy group reward: $0.05 in micro-USDT
+  minimumWithdrawal: 1000000,
+  joinReward: 50000,
   referralRate: 10,
   anvMinimumWithdrawal: 2000,
-  anvIndicativeRate: 0.0005,  // indicative USD per ANV; not a guaranteed payout rate
+  anvIndicativeRate: 0.0005,
   port: Number(process.env.PORT || 3000)
 };
 
@@ -179,7 +179,7 @@ app.post('/api/monetag/session', requireMiniApp, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     return res.json({ ok: true, ymid, purpose, expires_at: expiresAt });
   } catch (error) {
-    console.error('Monetag session creation error:', error);
+    console.error('Monetag session creation error:', { message: error?.message, code: error?.code, details: error?.details, hint: error?.hint });
     return res.status(500).json({ error: 'Could not prepare a secure ad session.' });
   }
 });
