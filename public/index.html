@@ -162,17 +162,30 @@ button,input{font:inherit}button{cursor:pointer}
 .ref-spinner{width:23px;height:23px;flex:0 0 23px;border:3px solid #3b65a8;border-top-color:#66eaff;border-right-color:#ad79ff;border-radius:50%;animation:refSpin .75s linear infinite;box-shadow:0 0 12px #29bfff55}
 @keyframes refSpin{to{transform:rotate(360deg)}}
 
-/* Startup loading screen retained for the original Mini App experience. */
-#appLoader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(circle at 50% 42%,#092e70 0,#030b22 48%,#020716 100%);color:#eafaff;transition:opacity .25s ease,visibility .25s ease}
+/* Premium ANV VERSE startup loader — visual-only enhancement; app logic unchanged. */
+#appLoader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;overflow:hidden;padding:28px 22px;background:radial-gradient(ellipse at 50% 34%,#0c3d88 0%,#071b46 27%,#030b20 62%,#020615 100%);color:#eafaff;transition:opacity .42s ease,visibility .42s ease}
+#appLoader:before,#appLoader:after{content:"";position:absolute;left:50%;top:42%;width:280px;height:280px;border:1px solid #1bcfff2b;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 22px #138dff0b,0 0 0 52px #138dff08,0 0 65px #087dff18;pointer-events:none}
+#appLoader:after{width:390px;height:390px;border-color:#a44bff1c;box-shadow:0 0 0 1px #a44bff08,inset 0 0 55px #087dff0a;animation:loaderOrbit 12s linear infinite}
 #appLoader.hidden{opacity:0;visibility:hidden;pointer-events:none}
-#appLoader .loader-logo{width:76px;height:76px;border-radius:23px;display:grid;place-items:center;font-size:48px;font-weight:1000;background:linear-gradient(145deg,#c8ffff 0%,#08aaff 33%,#164cff 65%,#a700ff 100%);border:2px solid #8cf6ff;box-shadow:0 0 12px #00dfff,0 0 30px #087dff}
-#appLoader .loader-spin{width:34px;height:34px;border:4px solid #24528c;border-top-color:#24eaff;border-right-color:#a42cff;border-radius:50%;animation:refSpin .75s linear infinite}
-#appLoader .loader-text{font-size:12px;font-weight:900;letter-spacing:2px;color:#a9eaff}
+#appLoader .loader-brand{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:13px;padding:29px 35px 26px;min-width:min(310px,90vw);border:1px solid #43cfff55;border-radius:30px;background:linear-gradient(145deg,#0a2864b8,#07132fd9 58%,#170b45c9);box-shadow:0 18px 55px #0009,0 0 28px #087dff38,inset 0 1px 0 #ffffff20;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#appLoader .loader-mark{position:relative;width:88px;height:88px;display:grid;place-items:center;border-radius:27px;font-size:54px;font-weight:1000;line-height:1;color:#fff;background:linear-gradient(145deg,#d8ffff 0%,#19c9ff 30%,#165bfa 66%,#9a32ff 100%);border:2px solid #a8f7ff;box-shadow:0 0 13px #00dfff,0 0 34px #087dff99,inset 0 1px 8px #ffffffa8;text-shadow:0 3px 8px #00245e;animation:loaderFloat 2.8s ease-in-out infinite}
+#appLoader .loader-mark:after{content:"";position:absolute;inset:-9px;border:1px solid #64eaff80;border-radius:31px;box-shadow:0 0 19px #00bfff38;animation:loaderPulse 2s ease-in-out infinite}
+#appLoader .loader-title{font-size:23px;font-weight:1000;letter-spacing:1.5px;color:#f5fdff;text-shadow:0 0 17px #168cff99}
+#appLoader .loader-tagline{margin-top:-7px;font-size:9px;font-weight:900;letter-spacing:3.1px;color:#83dfff}
+#appLoader .loader-progress{width:170px;height:4px;margin-top:7px;overflow:hidden;border-radius:10px;background:#183768;box-shadow:inset 0 1px 3px #0008}
+#appLoader .loader-progress:before{content:"";display:block;width:42%;height:100%;border-radius:inherit;background:linear-gradient(90deg,#16cfff,#b66aff,#fff);box-shadow:0 0 12px #27dfff;animation:loaderProgress 1.35s ease-in-out infinite}
+#appLoader .loader-text{margin-top:2px;font-size:10px;font-weight:900;letter-spacing:2.4px;color:#b5eaff}
+#appLoader .loader-foot{position:relative;z-index:1;margin-top:18px;font-size:9px;font-weight:800;letter-spacing:1.6px;color:#6d9bc9}
+@keyframes loaderProgress{0%{transform:translateX(-110%)}100%{transform:translateX(350%)}}
+@keyframes loaderFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes loaderPulse{0%,100%{transform:scale(1);opacity:.65}50%{transform:scale(1.07);opacity:1}}
+@keyframes loaderOrbit{to{transform:translate(-50%,-50%) rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#appLoader *,#appLoader:after{animation:none!important}}
 
 </style>
 </head>
 <body>
-<div id="appLoader" role="status" aria-live="polite"><div class="loader-logo">A</div><div class="loader-spin"></div><div class="loader-text">LOADING ANV VERSE...</div></div>
+<div id="appLoader" role="status" aria-live="polite"><div class="loader-brand"><div class="loader-mark">A</div><div class="loader-title">ANV VERSE</div><div class="loader-tagline">MINE · EARN · GROW</div><div class="loader-progress" aria-hidden="true"></div><div class="loader-text">PREPARING YOUR EXPERIENCE</div></div><div class="loader-foot">SECURE MINI APP EXPERIENCE</div></div>
 <div class="app">
 <header class="top"><div class="brand"><div class="logo">A</div><div><div class="brandname">ANV VERSE</div><div class="sub">MINE · EARN · GROW</div></div></div><div class="top-tools"><div class="status">● SYSTEM ONLINE</div><button class="bell" onclick="openHistory()" aria-label="Notifications and history" title="History">🔔</button></div></header>
 
@@ -464,4 +477,4 @@ async function loadHistory(){const a=document.getElementById('anvHistoryList'),w
 (async()=>{try{await authenticate();const dailyAdTask=maybeShowDailyOpenAd();await loadAll();dailyAdTask.catch(e=>console.warn('Daily ad task failed:',e))}catch(e){console.error(e);if(initData)toast(e.message)}finally{document.getElementById('appLoader')?.classList.add('hidden')}})();
 </script>
 </body>
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         </html>
+                                                     </html>
