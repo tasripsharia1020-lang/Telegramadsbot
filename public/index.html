@@ -246,7 +246,7 @@ button,input{font:inherit}button{cursor:pointer}
  <div class="section-title profile-details-title">Your Account</div>
  <div class="card profile-details">
   <div class="listitem row"><span class="muted">Name</span><b id="profileName">Player</b></div>
-  <div class="listitem row"><span class="muted">Telegram User ID</span><b id="profileId">—</b></div>
+  <div class="listitem row"><span class="muted">User ID</span><b id="profileId">—</b></div>
   <div class="listitem row"><span class="muted">ANV Balance</span><b id="profileBalance">0 ANV</b></div>
   <div class="listitem row"><span class="muted">Total Earned</span><b id="profileEarned">0 ANV</b></div>
   <div class="listitem row"><span class="muted">Mining Level</span><b id="profileLevel">Level 1</b></div>
@@ -357,8 +357,9 @@ async function loadReferrals(){
   document.getElementById('refEarned').textContent=fmt(earned)+' ANV';
   link.value=r.referral_link||await buildFallbackReferralLink()||'Referral link unavailable';
   const referrals=Array.isArray(r.referrals)?r.referrals:[];
+  const rewardPerReferral=Number(r.reward_per_referral||10);
   if(!referrals.length)list.textContent='No referrals yet. Invite friends to grow your network.';
-  else list.innerHTML=referrals.map(u=>`<div class="listitem"><b>${escapeHTML(u.first_name||u.username||'Telegram user')}</b><div class="muted">Joined ${escapeHTML(safeDate(u.joined_at))}</div></div>`).join('');
+  else list.innerHTML=referrals.map(u=>`<div class="listitem row" style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div style="min-width:0;flex:1"><b>${escapeHTML(u.first_name||u.username||'Telegram user')}</b><div class="muted">Joined ${escapeHTML(safeDate(u.joined_at))}</div></div><div style="flex-shrink:0;padding:7px 10px;border:1px solid #36e6b477;border-radius:12px;background:linear-gradient(135deg,#063d3b,#102c54);color:#75ffd5;font-size:13px;font-weight:1000;white-space:nowrap;text-shadow:0 0 8px #28e5b966">+${fmt(rewardPerReferral)} ANV</div></div>`).join('');
  }catch(e){
   console.error('Referral loading failed:',e);
   const fallback=await buildFallbackReferralLink();
