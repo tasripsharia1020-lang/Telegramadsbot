@@ -16,11 +16,13 @@ const cfg = {
   appUrl: process.env.APP_URL.replace(/\/$/, ''),
   targetChatId: process.env.TARGET_CHAT_ID || '@adseearn',
   targetChatUrl: process.env.TARGET_CHAT_URL || 'https://t.me/adseearn',
-  minimumWithdrawal: 1000000,
-  joinReward: 50000,
+  minimumWithdrawal: 1000000, // legacy USDT: $1 in micro-USDT
+  joinReward: 50000,          // legacy group reward: $0.05 in micro-USDT
   referralRate: 10,
   anvMinimumWithdrawal: 2000,
-  anvIndicativeRate: 0.0005,
+  anvIndicativeRate: 0.0005,  // USD per ANV at the fixed 2,000 ANV = 1 USDT swap rate
+  anvSwapEnabled: true,
+  anvSwapMicroUsdtPerCoin: 500,
   port: Number(process.env.PORT || 3000)
 };
 
@@ -289,7 +291,8 @@ app.get('/api/config', async (req, res) => {
       ads_enabled: adsEnabled, ad_networks: adProviders, anv_enabled: true,
       anv_mining_reward: miningReward, anv_mining_cycle_hours: miningHours,
       anv_daily_checkin_reward: dailyReward, anv_referral_reward: referralReward,
-      anv_withdraw_enabled: true, anv_swap_enabled: false,
+      anv_withdraw_enabled: true, anv_swap_enabled: cfg.anvSwapEnabled,
+      anv_swap_rate: 2000,
       anv_minimum_withdrawal: cfg.anvMinimumWithdrawal,
       anv_indicative_usd_per_coin: cfg.anvIndicativeRate
     });
@@ -375,11 +378,45 @@ app.get('/api/anv/me', requireMiniApp, async (req, res) => {
       mining: sessionResult.data || null,
       settings: { mining_reward: miningReward, mining_cycle_hours: miningHours,
         daily_checkin_reward: dailyReward, referral_reward: referralReward,
-        withdraw_enabled: true, swap_enabled: false }
+        withdraw_enabled: true, swap_enabled: cfg.anvSwapEnabled, swap_rate: 2000 }
     });
   } catch (error) {
     console.error('ANV account error:', error);
     return res.status(500).json({ error: 'Could not load ANV account' });
+  }
+});
+
+// Secure ANV -> USDT swap. All balance changes happen in one database transaction.
+app.post('/api/anv/swap', requireMiniApp, async (req, res) => {
+  try {
+    if (!cfg.anvSwapEnabled) return res.status(503).json({ error: 'ANV Swap is temporarily unavailable.' });
+    const amount = Number(req.body.amount);
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      return res.status(400).json({ error: 'Enter a whole-number ANV amount greater than zero.' });
+    }
+    const { data, error } = await supabase.rpc('anv_swap_to_usdt', {
+      p_telegram_id: Number(req.telegramUser.id),
+      p_anv_amount: amount
+    });
+    if (error) throw error;
+    if (!data || data.ok !== true) {
+      const messages = {
+        invalid_amount: 'Enter a valid ANV amount.',
+        anv_account_missing: 'ANV account not found. Refresh and try again.',
+        usdt_account_missing: 'USDT wallet not found. Refresh and try again.',
+        insufficient_anv: 'Your ANV balance is not enough for this swap.',
+        amount_overflow: 'This swap amount is too large.'
+      };
+      return res.status(400).json({ ok: false, reason: data?.reason || 'swap_failed', error: messages[data?.reason] || 'Swap could not be completed.' });
+    }
+    res.set('Cache-Control', 'no-store');
+    return res.json({ ok: true, transaction_id: data.transaction_id,
+      anv_debited: data.anv_debited, usdt_credited: data.usdt_credited,
+      usdt_balance: data.usdt_balance, usdt_amount: (Number(data.usdt_credited) / 1000000).toFixed(6),
+      rate_anv_per_usdt: 2000 });
+  } catch (error) {
+    console.error('ANV Swap error:', error);
+    return res.status(500).json({ error: 'Could not complete ANV Swap. No balance should be changed unless the transaction succeeded.' });
   }
 });
 
