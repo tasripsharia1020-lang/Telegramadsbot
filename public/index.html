@@ -216,9 +216,15 @@ button,input{font:inherit}button{cursor:pointer}
 </section>
 
 <section class="page" id="wallet">
- <div class="section-title">My Wallet</div><div class="hero"><div class="eyebrow">YOUR ANV BALANCE</div><div class="balance" id="walletBalance">0 ANV</div><div class="coinlabel">Your ANV balance</div></div>
- <div class="card" style="margin-top:12px;border:1px solid #7b61ff66;box-shadow:0 0 18px #694cff22"><div class="row" style="justify-content:space-between;align-items:center"><b>🔄 ANV COIN SWAP</b><span class="status-pill" style="color:#6fffd0">SWAP ACTIVE</span></div><div class="muted" style="font-size:11px;margin:7px 0">Convert ANV into your USDT wallet balance.</div><div class="notice" style="margin:8px 0">Fixed rate: <b>2,000 ANV = 1 USDT</b></div><label class="muted">ANV amount to swap</label><input class="input" id="swapAnvAmount" type="number" min="1" step="1" inputmode="numeric" placeholder="Enter whole ANV amount" oninput="previewAnvSwap()"><div class="listitem row"><span class="muted">You will receive</span><b id="swapUsdtEstimate">$0.000000 USDT</b></div><button class="action" id="swapAnvButton" style="width:100%" onclick="submitAnvSwap()">SWAP ANV TO USDT</button><small class="muted">Swap is processed securely by the server. Completed swaps cannot be reversed.</small></div>
- <div class="card" style="margin-top:12px"><small>YOUR USDT BALANCE</small><strong id="usdtBalance">$0.000000</strong><label class="muted">Amount (USDT)</label><input class="input" id="withdrawAmount" type="number" min="1" step="0.01" placeholder="Minimum 1 USDT"><label class="muted">BEP20 wallet address</label><input class="input" id="withdrawAddress" placeholder="0x..."><button class="action" style="width:100%" onclick="withdrawUSDT()">SUBMIT USDT WITHDRAWAL</button><small class="muted">Withdrawals require admin approval. No automatic payout.</small></div>
+ <div class="section-title">My Wallet</div>
+ <div class="card" style="margin:8px 0 12px;padding:12px 14px;text-align:center;border:1px solid #f5c84c88;background:linear-gradient(110deg,#24164f,#39206b 52%,#173d68);box-shadow:0 0 18px #8a63ff22">
+  <div style="font-size:10px;font-weight:800;letter-spacing:2px;color:#ffe08a">COMING SOON</div>
+  <div style="font-size:20px;font-weight:1000;letter-spacing:1.2px;color:#fff;text-shadow:0 0 12px #b88aff;margin-top:3px">🚀 ANV LISTING SOON</div>
+  <div style="font-size:10px;color:#d9d0ff;margin-top:3px">The next milestone for ANV is coming.</div>
+ </div>
+ <div class="hero"><div class="eyebrow">YOUR ANV BALANCE</div><div class="balance" id="walletBalance">0 ANV</div><div class="coinlabel">Your ANV balance</div></div>
+ <div class="card" style="margin-top:12px;border:1px solid #7b61ff66;box-shadow:0 0 18px #694cff22"><div class="row" style="justify-content:space-between;align-items:center"><b>🔄 ANV COIN SWAP</b><span class="status-pill" style="color:#6fffd0">SWAP ACTIVE</span></div><div class="muted" style="font-size:11px;margin:7px 0">Convert ANV into your USDT wallet balance.</div><div class="notice" style="margin:8px 0">Fixed rate: <b>2,000 ANV = 1 USDT</b></div><label class="muted">ANV amount to swap</label><input class="input" id="swapAnvAmount" type="number" min="1" step="1" inputmode="numeric" placeholder="Enter whole ANV amount" oninput="previewAnvSwap()"><div class="listitem row"><span class="muted">You will receive</span><b id="swapUsdtEstimate">$0.000000 USDT</b></div><button class="action" id="swapAnvButton" style="width:100%" onclick="submitAnvSwap()">SWAP ANV TO USDT</button></div>
+ <div class="card" style="margin-top:12px"><small>YOUR USDT BALANCE</small><strong id="usdtBalance">$0.000000</strong><label class="muted">Amount (USDT)</label><input class="input" id="withdrawAmount" type="number" min="1" step="0.01" placeholder="Minimum 1 USDT"><label class="muted">BEP20 wallet address</label><input class="input" id="withdrawAddress" placeholder="0x..."><button class="action" style="width:100%" onclick="withdrawUSDT()">SUBMIT USDT WITHDRAWAL</button><small class="muted">Withdrawals are usually processed within 1–24 hours.</small></div>
  <div class="section-title">Withdrawal History</div><div class="card" id="withdrawHistory">Loading...</div>
 </section>
 
@@ -480,4 +486,4 @@ async function loadHistory(){const a=document.getElementById('anvHistoryList'),w
 (async()=>{try{await authenticate();const dailyAdTask=maybeShowDailyOpenAd();await loadAll();dailyAdTask.catch(e=>console.warn('Daily ad task failed:',e))}catch(e){console.error(e);if(initData)toast(e.message)}finally{document.getElementById('appLoader')?.classList.add('hidden')}})();
 </script>
 </body>
-</html>
+ </html>
