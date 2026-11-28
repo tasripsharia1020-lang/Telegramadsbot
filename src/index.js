@@ -1,3 +1,4 @@
+
 import 'dotenv/config';
 import express from 'express';
 import crypto from 'node:crypto';
@@ -16,11 +17,11 @@ const cfg = {
   appUrl: process.env.APP_URL.replace(/\/$/, ''),
   targetChatId: process.env.TARGET_CHAT_ID || '@adseearn',
   targetChatUrl: process.env.TARGET_CHAT_URL || 'https://t.me/adseearn',
-  minimumWithdrawal: 1000000, // legacy USDT: $1 in micro-USDT
-  joinReward: 50000,          // legacy group reward: $0.05 in micro-USDT
+  minimumWithdrawal: 1000000,
+  joinReward: 50000,
   referralRate: 10,
   anvMinimumWithdrawal: 2000,
-  anvIndicativeRate: 0.0005,  // USD per ANV at the fixed 2,000 ANV = 1 USDT swap rate
+  anvIndicativeRate: 0.0005,
   anvSwapEnabled: true,
   anvSwapMicroUsdtPerCoin: 500,
   port: Number(process.env.PORT || 3000)
@@ -164,8 +165,6 @@ app.post('/api/monetag/session', requireMiniApp, async (req, res) => {
   try {
     if (!adsEnabled) return res.status(503).json({ error: 'Rewarded ads are currently disabled.' });
     const requestedPurpose = String(req.body?.purpose || 'reward');
-    // Backward compatibility for older Mini App builds that send the button action
-    // as the purpose. Both mining actions must use one server-side mining session.
     const purpose = ['start_mining', 'collect_mining'].includes(requestedPurpose)
       ? 'mining' : requestedPurpose;
     if (!['reward', 'popup_reward', 'mining'].includes(purpose)) {
@@ -225,8 +224,6 @@ app.get('/api/monetag/postback', async (req, res) => {
       .gt('expires_at', new Date().toISOString()).is('consumed_at', null).maybeSingle();
     if (sessionError) { console.error('Monetag session lookup error:', sessionError); return res.sendStatus(500); }
     if (!session?.telegram_id) return res.status(200).send('INVALID_SESSION');
-    // Rewarded Popup may report either its valued impression or its valued click.
-    // Rewarded Interstitial remains restricted to its normal impression event.
     const eventType = String(event_type || '');
     if (session.purpose === 'popup_reward' && !['impression', 'click'].includes(eventType)) {
       return res.status(200).send('IGNORED_POPUP_EVENT');
@@ -234,7 +231,6 @@ app.get('/api/monetag/postback', async (req, res) => {
     if ((session.purpose === 'reward' || !session.purpose) && eventType !== 'impression') {
       return res.status(200).send('IGNORED_REWARDED_EVENT');
     }
-    // Mining ads verify eligibility only; they never credit an extra ANV reward.
     if (session.purpose === 'mining') {
       if (eventType !== 'impression') return res.status(200).send('IGNORED_MINING_EVENT');
       const { data, error } = await supabase.rpc('anv_record_monetag_mining_ad', {
@@ -711,13 +707,29 @@ bot.start(async (ctx) => {
     const payload = ctx.startPayload || '';
     const match = payload.match(/^ref_(\d+)$/);
     await saveUser(ctx.from, match ? Number(match[1]) : null);
-    await ctx.reply(`Welcome ${ctx.from.first_name || 'friend'}!\n\nOpen ANV Verse to view your ANV Coin balance, mining, tasks and profile.`,
-      Markup.inlineKeyboard([[Markup.button.webApp('🚀 Open ANV Verse', cfg.appUrl)]]));
+
+    const welcomeMessage =
+      `🚀 WELCOME TO ANV VERSE! 💎\n\n` +
+      `Your journey to the ANV Universe starts here!\n\n` +
+      `✨ Explore your ANV Coin balance\n` +
+      `⛏️ Start mining and earn ANV\n` +
+      `🎯 Complete tasks and unlock rewards\n` +
+      `👤 Manage your profile and track your progress\n\n` +
+      `🌌 Mine • Earn • Grow\n\n` +
+      `Tap below to open ANV VERSE and start your journey! 💙`;
+
+    await ctx.reply(
+      welcomeMessage,
+      Markup.inlineKeyboard([
+        [Markup.button.webApp('🚀 Open ANV Verse', cfg.appUrl)]
+      ])
+    );
   } catch (error) {
     console.error('Start error:', error);
     await ctx.reply('Sorry, setup failed. Please try again later.');
   }
 });
+
 bot.command('id', (ctx) => ctx.reply(`Your Telegram ID: ${ctx.from.id}`));
 bot.command('menu', (ctx) => ctx.reply('Open ANV Verse:', Markup.inlineKeyboard([[Markup.button.webApp('🚀 Open ANV Verse', cfg.appUrl)]])));
 
