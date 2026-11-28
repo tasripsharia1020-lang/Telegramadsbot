@@ -19,7 +19,7 @@ button,input{font:inherit}button{cursor:pointer}
 .top{height:66px;display:flex;align-items:center;justify-content:space-between;margin:0 0 13px;padding:5px 9px 5px 6px;border:1px solid #1768ed;border-radius:25px;background:linear-gradient(105deg,#071b48dd,#07102ee8 62%,#1b0750dd);box-shadow:0 0 13px #087dff70,inset 0 0 20px #087dff22;position:relative;overflow:hidden}
 .top:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(110deg,transparent 15%,#16dfff10 45%,transparent 75%)}
 .brand{display:flex;align-items:center;gap:11px;min-width:0;position:relative;z-index:1}
-.logo{width:54px;height:54px;flex:none;border-radius:16px;display:grid;place-items:center;font-size:34px;font-weight:1000;color:white;background:linear-gradient(145deg,#c8ffff 0%,#08aaff 33%,#164cff 65%,#a700ff 100%);border:2px solid #8cf6ff;box-shadow:0 0 9px #00dfff,0 0 22px #007bff,inset 0 0 8px #fff;text-shadow:0 2px 5px #00306e}
+.logo{width:54px;height:54px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:17px;letter-spacing:-.7px;font-weight:1000;color:white;background:linear-gradient(145deg,#c8ffff 0%,#08aaff 33%,#164cff 65%,#a700ff 100%);border:2px solid #8cf6ff;box-shadow:0 0 9px #00dfff,0 0 22px #007bff,inset 0 0 8px #fff;text-shadow:0 2px 5px #00306e}
 .brandname{font-size:22px;line-height:1;font-weight:1000;letter-spacing:.2px;text-shadow:0 0 12px #168cff88}
 .sub{font-size:10px;color:#8eeaff;letter-spacing:2.5px;margin-top:6px;font-weight:800}
 .top-tools{display:flex;align-items:center;gap:8px;position:relative;z-index:1}
@@ -168,8 +168,8 @@ button,input{font:inherit}button{cursor:pointer}
 #appLoader:after{width:390px;height:390px;border-color:#a44bff1c;box-shadow:0 0 0 1px #a44bff08,inset 0 0 55px #087dff0a;animation:loaderOrbit 12s linear infinite}
 #appLoader.hidden{opacity:0;visibility:hidden;pointer-events:none}
 #appLoader .loader-brand{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:13px;padding:29px 35px 26px;min-width:min(310px,90vw);border:1px solid #43cfff55;border-radius:30px;background:linear-gradient(145deg,#0a2864b8,#07132fd9 58%,#170b45c9);box-shadow:0 18px 55px #0009,0 0 28px #087dff38,inset 0 1px 0 #ffffff20;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
-#appLoader .loader-mark{position:relative;width:88px;height:88px;display:grid;place-items:center;border-radius:27px;font-size:54px;font-weight:1000;line-height:1;color:#fff;background:linear-gradient(145deg,#d8ffff 0%,#19c9ff 30%,#165bfa 66%,#9a32ff 100%);border:2px solid #a8f7ff;box-shadow:0 0 13px #00dfff,0 0 34px #087dff99,inset 0 1px 8px #ffffffa8;text-shadow:0 3px 8px #00245e;animation:loaderFloat 2.8s ease-in-out infinite}
-#appLoader .loader-mark:after{content:"";position:absolute;inset:-9px;border:1px solid #64eaff80;border-radius:31px;box-shadow:0 0 19px #00bfff38;animation:loaderPulse 2s ease-in-out infinite}
+#appLoader .loader-mark{position:relative;width:96px;height:96px;display:grid;place-items:center;border-radius:50%;font-size:23px;letter-spacing:-1px;font-weight:1000;line-height:1;color:#fff;background:linear-gradient(145deg,#d8ffff 0%,#19c9ff 30%,#165bfa 66%,#9a32ff 100%);border:2px solid #a8f7ff;box-shadow:0 0 13px #00dfff,0 0 34px #087dff99,inset 0 1px 8px #ffffffa8;text-shadow:0 3px 8px #00245e;animation:loaderFloat 2.8s ease-in-out infinite}
+#appLoader .loader-mark:after{content:"";position:absolute;inset:-9px;border:1px solid #64eaff80;border-radius:50%;box-shadow:0 0 19px #00bfff38;animation:loaderPulse 2s ease-in-out infinite}
 #appLoader .loader-title{font-size:23px;font-weight:1000;letter-spacing:1.5px;color:#f5fdff;text-shadow:0 0 17px #168cff99}
 #appLoader .loader-tagline{margin-top:-7px;font-size:9px;font-weight:900;letter-spacing:3.1px;color:#83dfff}
 #appLoader .loader-progress{width:170px;height:4px;margin-top:7px;overflow:hidden;border-radius:10px;background:#183768;box-shadow:inset 0 1px 3px #0008}
@@ -185,9 +185,9 @@ button,input{font:inherit}button{cursor:pointer}
 </style>
 </head>
 <body>
-<div id="appLoader" role="status" aria-live="polite"><div class="loader-brand"><div class="loader-mark">A</div><div class="loader-title">ANV VERSE</div><div class="loader-tagline">MINE · EARN · GROW</div><div class="loader-progress" aria-hidden="true"></div><div class="loader-text">PREPARING YOUR EXPERIENCE</div></div><div class="loader-foot">SECURE MINI APP EXPERIENCE</div></div>
+<div id="appLoader" role="status" aria-live="polite"><div class="loader-brand"><div class="loader-mark">ANV</div><div class="loader-title">ANV VERSE</div><div class="loader-tagline">MINE · EARN · GROW</div><div class="loader-progress" aria-hidden="true"></div><div class="loader-text">PREPARING YOUR EXPERIENCE</div></div><div class="loader-foot">SECURE MINI APP EXPERIENCE</div></div>
 <div class="app">
-<header class="top"><div class="brand"><div class="logo">A</div><div><div class="brandname">ANV VERSE</div><div class="sub">MINE · EARN · GROW</div></div></div><div class="top-tools"><div class="status">● SYSTEM ONLINE</div><button class="bell" onclick="openHistory()" aria-label="Notifications and history" title="History">🔔</button></div></header>
+<header class="top"><div class="brand"><div class="logo">ANV</div><div><div class="brandname">ANV VERSE</div><div class="sub">MINE · EARN · GROW</div></div></div><div class="top-tools"><div class="status">● SYSTEM ONLINE</div><button class="bell" onclick="openHistory()" aria-label="Notifications and history" title="History">🔔</button></div></header>
 
 <section class="page active" id="home">
  <div class="hero"><div class="eyebrow center">YOUR ANV COIN BALANCE</div><div class="coin">ANV</div><div class="balance" id="homeBalance">0 ANV</div><div class="coinlabel">ANV COIN</div><div class="herofoot"><div class="metric"><small>TOTAL EARNED</small><b id="totalEarned">0 ANV</b></div><div class="metric"><small>MINING LEVEL</small><b id="level">Level 1</b></div><div class="metric"><small>REFERRALS</small><b id="refCount">0</b></div></div></div>
@@ -206,7 +206,7 @@ button,input{font:inherit}button{cursor:pointer}
  <div class="group-title"><span>Social Tasks</span><span>+50 ANV</span></div>
  <div class="task" data-category="social"><div class="row"><div class="taskicon">✈️</div><div class="taskbody"><h3>Join Telegram Community</h3><p>Join our official Telegram channel and verify membership</p></div><div class="taskright"><div class="reward">+50 ANV</div><button class="action" id="joinButton" onclick="joinGroup()">START</button></div></div></div>
  <div class="task" data-category="ads"><div class="row"><div class="taskicon" style="background:linear-gradient(145deg,#45209b,#17194d);border-color:#9b7bff">▶️</div><div class="taskbody"><h3>Watch Rewarded Ad</h3><p>Complete a rewarded video and earn ANV · Max 5 verified rewarded ads/day</p></div><div class="taskright"><div class="reward">+10 ANV</div><button class="action" id="watchAdButton" onclick="watchRewardedAd()" disabled>CHECKING...</button></div></div></div>
- <div class="task" data-category="ads"><div class="row"><div class="taskicon" style="background:linear-gradient(145deg,#60400a,#34204b);border-color:#ffcf47">🪟</div><div class="taskbody"><h3>WATCH POPUP AD</h3><p>Open the Monetag popup offer. Earn +5 ANV after Monetag confirms a valued event.</p></div><div class="taskright"><div class="reward">+5 ANV</div><button class="action secondary" id="popupAdButton" onclick="watchPopupAd()" disabled>CHECKING...</button></div></div></div>
+ <div class="task" data-category="ads"><div class="row"><div class="taskicon" style="background:linear-gradient(145deg,#7a31e8,#1745a8 58%,#087dff);border-color:#bca2ff">🖱️</div><div class="taskbody"><h3>CLICK ADS</h3><p>Open a sponsored ad offer and earn +5 ANV after the ad event is verified.</p></div><div class="taskright"><div class="reward">+5 ANV</div><button class="action secondary" id="popupAdButton" onclick="watchPopupAd()" disabled>CHECKING...</button></div></div></div>
  <div class="group-title"><span>Special Tasks</span><span>Earn more</span></div>
  <div class="task" data-category="social"><div class="row"><div class="taskicon" style="background:linear-gradient(145deg,#60400a,#34204b);border-color:#ffcf47">⭐</div><div class="taskbody"><h3>Invite Friends</h3><p>Invite friends and earn when they become eligible</p></div><div class="taskright"><div class="reward">+10 ANV</div><button class="action" onclick="showPage('referral')">INVITE</button></div></div></div>
 </section>
@@ -390,7 +390,7 @@ async function loadAdStatus(){
     try{await preparePopupAdSession();}catch(sessionError){popupAdSession=null;console.warn('Popup session preparation failed:',sessionError)}
    }
    popupButton.disabled=!available||!!popupSessionPromise;
-   popupButton.textContent=claimed?'✓ CLAIMED TODAY':available?(popupAdSession?'WATCH POPUP AD':'RETRY POPUP AD'):'ADS UNAVAILABLE';
+   popupButton.textContent=claimed?'✓ CLAIMED TODAY':available?(popupAdSession?'CLICK ADS':'RETRY CLICK ADS'):'ADS UNAVAILABLE';
    if(claimed)popupButton.classList.add('green');else popupButton.classList.remove('green');
   }
  }catch(e){
@@ -430,13 +430,13 @@ async function watchPopupAd(){
  const session=popupAdSession;
  if(!session||!session.ymid||Date.parse(session.expires_at||'')<=Date.now()+5000){
   popupAdSession=null;button.disabled=true;button.textContent='PREPARING POPUP...';
-  try{await preparePopupAdSession(true);button.disabled=false;button.textContent='WATCH POPUP AD';toast('Popup ad is ready. Tap again to open it.');}
-  catch(e){button.disabled=false;button.textContent='RETRY POPUP AD';toast(e.message||'Could not prepare popup ad.');}
+  try{await preparePopupAdSession(true);button.disabled=false;button.textContent='CLICK ADS';toast('Ad is ready. Tap again to open it.');}
+  catch(e){button.disabled=false;button.textContent='RETRY CLICK ADS';toast(e.message||'Could not prepare popup ad.');}
   return;
  }
  const before=!!adStatus?.popup_task_claimed;
  popupAdSession=null;
- button.disabled=true;button.textContent='OPENING POPUP...';
+ button.disabled=true;button.textContent='OPENING AD...';
  let adResult;
  try{
   // Call Monetag synchronously in the original tap handler to preserve mobile user activation.
@@ -477,4 +477,4 @@ async function loadHistory(){const a=document.getElementById('anvHistoryList'),w
 (async()=>{try{await authenticate();const dailyAdTask=maybeShowDailyOpenAd();await loadAll();dailyAdTask.catch(e=>console.warn('Daily ad task failed:',e))}catch(e){console.error(e);if(initData)toast(e.message)}finally{document.getElementById('appLoader')?.classList.add('hidden')}})();
 </script>
 </body>
-                                                     </html>
+                                                                                                                                                         </html>
