@@ -633,6 +633,129 @@ app.get('/api/monetag/postback', async (req, res) => {
 });
 
 
+// Admin-created Special Tasks. Only ADMIN_ID can create/manage tasks; all users can see active tasks.
+function requireAdmin(req, res, next) {
+  if (Number(req.telegramUser?.id) !== cfg.adminId) {
+    return res.status(403).json({ error: 'Admin access only.' });
+  }
+  next();
+}
+
+app.get('/api/special-tasks', requireMiniApp, async (req, res) => {
+  try {
+    const telegramId = Number(req.telegramUser.id);
+    const [{ data: tasks, error: taskError }, { data: claims, error: claimError }] = await Promise.all([
+      supabase.from('anv_special_tasks')
+        .select('id,title,task_type,task_url,chat_id,icon_url,reward_anv,created_at')
+        .eq('status', 'active').order('created_at', { ascending: false }).limit(200),
+      supabase.from('anv_special_task_claims').select('task_id').eq('telegram_id', telegramId)
+    ]);
+    if (taskError) throw taskError;
+    if (claimError) throw claimError;
+    const claimed = new Set((claims || []).map(x => Number(x.task_id)));
+    res.set('Cache-Control', 'no-store');
+    return res.json({ tasks: (tasks || []).filter(t => !claimed.has(Number(t.id))), is_admin: telegramId === cfg.adminId });
+  } catch (error) {
+    console.error('Special task list error:', error);
+    return res.status(500).json({ error: 'Could not load Special Tasks.' });
+  }
+});
+
+app.get('/api/special-tasks/admin', requireMiniApp, requireAdmin, async (req, res) => {
+  try {
+    const { data, error } = await supabase.from('anv_special_tasks')
+      .select('id,title,task_type,task_url,icon_url,reward_anv,status,created_at')
+      .order('created_at', { ascending: false }).limit(200);
+    if (error) throw error;
+    res.set('Cache-Control', 'no-store');
+    return res.json({ tasks: data || [] });
+  } catch (error) {
+    console.error('Admin special task list error:', error);
+    return res.status(500).json({ error: 'Could not load your created tasks.' });
+  }
+});
+
+app.post('/api/special-tasks', requireMiniApp, requireAdmin, async (req, res) => {
+  try {
+    const title = String(req.body?.title || '').trim();
+    const taskType = String(req.body?.task_type || 'website');
+    const rawUrl = String(req.body?.url || '').trim();
+    const chatId = String(req.body?.chat_id || '').trim();
+    const iconUrl = String(req.body?.icon_url || '').trim();
+    const reward = Number(req.body?.reward_anv);
+    let parsedUrl;
+    try { parsedUrl = new URL(rawUrl); } catch { parsedUrl = null; }
+    if (title.length < 2 || title.length > 100) return res.status(400).json({ error: 'Task title must be 2–100 characters.' });
+    if (!['website', 'join_channel', 'join_group'].includes(taskType)) return res.status(400).json({ error: 'Invalid task type.' });
+    if (!parsedUrl || !['http:', 'https:'].includes(parsedUrl.protocol)) return res.status(400).json({ error: 'Enter a valid HTTP or HTTPS task link.' });
+    if (!Number.isSafeInteger(reward) || reward < 1 || reward > 1000000000) return res.status(400).json({ error: 'Reward must be a whole number between 1 and 1,000,000,000 ANV.' });
+    if (taskType !== 'website' && !chatId) return res.status(400).json({ error: 'Enter the Telegram @channel or chat ID.' });
+    if (iconUrl) {
+      let parsedIcon;
+      try { parsedIcon = new URL(iconUrl); } catch { parsedIcon = null; }
+      if (!parsedIcon || !['http:', 'https:'].includes(parsedIcon.protocol)) return res.status(400).json({ error: 'Icon must be an image URL or leave it blank.' });
+    }
+    const { data, error } = await supabase.from('anv_special_tasks').insert({
+      title, task_type: taskType, task_url: parsedUrl.href, chat_id: chatId || null,
+      icon_url: iconUrl || null, reward_anv: reward, created_by: Number(req.telegramUser.id), status: 'active'
+    }).select('id,title,task_type,task_url,icon_url,reward_anv,status').single();
+    if (error) throw error;
+    return res.json({ ok: true, task: data });
+  } catch (error) {
+    console.error('Create Special Task error:', error);
+    return res.status(500).json({ error: 'Could not create Special Task. Check the SQL setup.' });
+  }
+});
+
+app.post('/api/special-tasks/:id/claim', requireMiniApp, async (req, res) => {
+  try {
+    const taskId = Number(req.params.id);
+    if (!Number.isSafeInteger(taskId) || taskId <= 0) return res.status(400).json({ error: 'Invalid task.' });
+    const { data: task, error: taskError } = await supabase.from('anv_special_tasks')
+      .select('id,title,task_type,task_url,chat_id,reward_anv').eq('id', taskId).eq('status', 'active').maybeSingle();
+    if (taskError) throw taskError;
+    if (!task) return res.status(404).json({ error: 'This task is no longer available.' });
+    if (task.task_type === 'join_channel' || task.task_type === 'join_group') {
+      try {
+        const member = await bot.telegram.getChatMember(task.chat_id, Number(req.telegramUser.id));
+        if (!['creator', 'administrator', 'member'].includes(member.status) && !(member.status === 'restricted' && member.is_member)) {
+          return res.status(400).json({ error: 'Join the Telegram channel/group first, then verify again.' });
+        }
+      } catch (verifyError) {
+        console.error('Special task membership check failed:', verifyError?.message);
+        return res.status(400).json({ error: 'Could not verify membership. Check that the bot is an admin/member of that channel or group.' });
+      }
+    }
+    const { data, error } = await supabase.rpc('anv_claim_special_task', {
+      p_task_id: taskId, p_telegram_id: Number(req.telegramUser.id)
+    });
+    if (error) throw error;
+    if (!data?.ok) {
+      const message = data?.error === 'already_claimed' ? 'You have already claimed this task.' : 'This task is no longer available.';
+      return res.status(data?.error === 'already_claimed' ? 409 : 404).json({ error: message });
+    }
+    res.set('Cache-Control', 'no-store');
+    return res.json({ ok: true, reward: Number(data.reward || task.reward_anv), task_id: taskId });
+  } catch (error) {
+    console.error('Special task claim error:', error);
+    return res.status(500).json({ error: 'Could not claim this task.' });
+  }
+});
+
+app.post('/api/special-tasks/:id/toggle', requireMiniApp, requireAdmin, async (req, res) => {
+  try {
+    const taskId = Number(req.params.id);
+    const status = req.body?.status === 'disabled' ? 'disabled' : 'active';
+    if (!Number.isSafeInteger(taskId) || taskId <= 0) return res.status(400).json({ error: 'Invalid task.' });
+    const { error } = await supabase.from('anv_special_tasks').update({ status }).eq('id', taskId);
+    if (error) throw error;
+    return res.json({ ok: true, status });
+  } catch (error) {
+    console.error('Special task status update error:', error);
+    return res.status(500).json({ error: 'Could not update task.' });
+  }
+});
+
 // Sponsor tasks: prepaid views, unique clicks and atomic ANV rewards/refunds.
 app.get('/api/sponsor/tasks', requireMiniApp, async (req, res) => {
   try {
