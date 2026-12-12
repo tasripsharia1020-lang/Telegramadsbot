@@ -633,14 +633,6 @@ app.get('/api/monetag/postback', async (req, res) => {
 });
 
 
-// Admin-created Special Tasks. Admin creation never debits ANV.
-function requireAdmin(req,res,next){if(Number(req.telegramUser?.id)!==cfg.adminId)return res.status(403).json({error:'Admin access only.'});next()}
-app.get('/api/special-tasks',requireMiniApp,async(req,res)=>{try{const uid=Number(req.telegramUser.id);const [{data:tasks,error},{data:claims,error:claimError}]=await Promise.all([supabase.from('anv_special_tasks').select('id,title,task_type,task_url,reward_anv,chat_id,status,created_at').eq('status','active').order('created_at',{ascending:false}),supabase.from('anv_special_task_claims').select('task_id').eq('telegram_id',uid)]);if(error)throw error;if(claimError)throw claimError;const claimed=new Set((claims||[]).map(x=>Number(x.task_id)));res.set('Cache-Control','no-store');return res.json({is_admin:uid===cfg.adminId,tasks:(tasks||[]).filter(t=>!claimed.has(Number(t.id))).map(({chat_id,...t})=>t)});}catch(e){console.error('Special task list:',e);return res.status(500).json({error:'Could not load special tasks.'})}});
-app.get('/api/admin/special-tasks',requireMiniApp,requireAdmin,async(req,res)=>{try{const {data,error}=await supabase.from('anv_special_tasks').select('id,title,task_type,task_url,reward_anv,status,created_at').order('created_at',{ascending:false}).limit(500);if(error)throw error;return res.json({tasks:data||[]})}catch(e){console.error(e);return res.status(500).json({error:'Could not load admin tasks.'})}});
-app.post('/api/admin/special-tasks',requireMiniApp,requireAdmin,async(req,res)=>{try{const title=String(req.body.title||'').trim(),task_type=String(req.body.task_type||''),task_url=String(req.body.task_url||'').trim(),chat_id=String(req.body.chat_id||'').trim(),reward=Number(req.body.reward_anv);let u;try{u=new URL(task_url)}catch{return res.status(400).json({error:'Enter a valid task URL.'})}if(title.length<2||title.length>100||!['website','join_channel','join_group'].includes(task_type)||!['http:','https:'].includes(u.protocol)||!Number.isSafeInteger(reward)||reward<1||reward>1000000000)return res.status(400).json({error:'Invalid task details or reward.'});if(task_type!=='website'&&!chat_id)return res.status(400).json({error:'Telegram channel/group username or chat ID is required.'});const {data,error}=await supabase.from('anv_special_tasks').insert({title,task_type,task_url,chat_id:task_type==='website'?null:chat_id,reward_anv:reward,created_by:cfg.adminId,status:'active'}).select('id').single();if(error)throw error;return res.json({ok:true,task_id:data.id,debited:0})}catch(e){console.error('Create special task:',e);return res.status(500).json({error:'Could not create special task.'})}});
-app.post('/api/admin/special-tasks/:id/disable',requireMiniApp,requireAdmin,async(req,res)=>{try{const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Invalid task ID.'});const {error}=await supabase.from('anv_special_tasks').update({status:'disabled'}).eq('id',id);if(error)throw error;return res.json({ok:true})}catch(e){console.error(e);return res.status(500).json({error:'Could not disable task.'})}});
-app.post('/api/special-tasks/:id/claim',requireMiniApp,async(req,res)=>{try{const id=Number(req.params.id),uid=Number(req.telegramUser.id);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Invalid task ID.'});const {data:task,error}=await supabase.from('anv_special_tasks').select('id,task_type,chat_id,reward_anv,status').eq('id',id).maybeSingle();if(error)throw error;if(!task||task.status!=='active')return res.status(404).json({error:'Task is no longer available.'});if(task.task_type!=='website'){const member=await bot.telegram.getChatMember(task.chat_id,uid);if(!['member','administrator','creator'].includes(member.status))return res.status(403).json({error:'Join the Telegram channel/group first, then verify.'})}await ensureAnvAccount(uid);const {data,error:rpcError}=await supabase.rpc('anv_claim_special_task',{p_task_id:id,p_telegram_id:uid});if(rpcError)throw rpcError;if(!data?.ok)return res.status(409).json({error:data?.error==='already_claimed'?'You already claimed this task.':'Task could not be claimed.'});return res.json({ok:true,reward:data.reward})}catch(e){console.error('Special task claim:',e);return res.status(500).json({error:'Could not verify/claim task. Check bot membership permissions and try again.'})}});
-
 // Sponsor tasks: prepaid views, unique clicks and atomic ANV rewards/refunds.
 app.get('/api/sponsor/tasks', requireMiniApp, async (req, res) => {
   try {
@@ -2073,10 +2065,14 @@ bot.catch((error) => {
   console.error('Telegram bot error:', error);
 });
 
-const server = app.listen(cfg.port, () => {
+// Start the HTTP API first so Render always detects the bound web port.
+const server = app.listen(cfg.port, '0.0.0.0', () => {
   console.log(`Server listening on port ${cfg.port}`);
 });
 
+// Keep the API alive even if Telegram polling reports a 409 conflict.
+// A 409 means another process is polling this same bot token; this code
+// prevents that Telegram error from taking the entire Render service offline.
 (async () => {
   try {
     const me = await bot.telegram.getMe();
@@ -2089,16 +2085,18 @@ const server = app.listen(cfg.port, () => {
     );
   } catch (error) {
     console.error('Telegram bot launch failed:', error);
-    process.exit(1);
+    console.error(
+      'HTTP API remains online. Telegram bot polling is unavailable until the 409 conflict is resolved.'
+    );
   }
 })();
 
 process.once('SIGINT', () => {
-  bot.stop('SIGINT');
+  try { bot.stop('SIGINT'); } catch {}
   server.close();
 });
 
 process.once('SIGTERM', () => {
-  bot.stop('SIGTERM');
+  try { bot.stop('SIGTERM'); } catch {}
   server.close();
 });
