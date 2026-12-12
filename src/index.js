@@ -813,11 +813,15 @@ app.post('/api/sponsor/tasks/:id/click', requireMiniApp, async (req, res) => {
       return res.status(status).json({ error: messages[data?.reason] || 'Could not complete sponsor task.' });
     }
     // Persist per-user completion so a rewarded sponsor task disappears from that user's feed.
+    const viewerId = Number(req.telegramUser.id);
     const { error: claimSaveError } = await supabase.from('sponsor_task_user_claims').upsert({
-      task_id: taskId, telegram_id: Number(req.telegramUser.id), claimed_at: new Date().toISOString()
-    }, { onConflict: 'task_id,telegram_id', ignoreDuplicates: true });
-    if (claimSaveError) console.error('Sponsor task completion ledger error:', claimSaveError);
-    return res.json({ ok: true, counted: Boolean(data.counted), reward: Number(data.reward || 0), target_url: data.target_url, completed_views: data.completed_views, total_views: data.total_views, status: data.status });
+      task_id: taskId, telegram_id: viewerId, claimed_at: new Date().toISOString()
+    }, { onConflict: 'task_id,telegram_id', ignoreDuplicates: false });
+    if (claimSaveError) {
+      console.error('Sponsor task completion ledger error:', claimSaveError);
+      return res.status(500).json({ error: 'Reward was processed, but task completion could not be saved. Please contact support with this message.' });
+    }
+    return res.json({ ok: true, claimed: true, counted: Boolean(data.counted), reward: Number(data.reward || 0), target_url: data.target_url, completed_views: data.completed_views, total_views: data.total_views, status: data.status });
   } catch (error) {
     console.error('Sponsor task click error:', error);
     return res.status(500).json({ error: 'Could not complete sponsor task.' });
