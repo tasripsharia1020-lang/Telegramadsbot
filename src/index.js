@@ -678,7 +678,7 @@ app.post('/api/special-tasks', requireMiniApp, requireAdmin, async (req, res) =>
     let parsedUrl;
     try { parsedUrl = new URL(rawUrl); } catch { parsedUrl = null; }
     if (title.length < 2 || title.length > 100) return res.status(400).json({ error: 'Task title must be 2–100 characters.' });
-    if (!['website', 'join_channel', 'join_group'].includes(taskType)) return res.status(400).json({ error: 'Invalid task type.' });
+    if (!['website', 'join_channel', 'join_group', 'react_post'].includes(taskType)) return res.status(400).json({ error: 'Invalid task type.' });
     if (!parsedUrl || !['http:', 'https:'].includes(parsedUrl.protocol)) return res.status(400).json({ error: 'Enter a valid HTTP or HTTPS task link.' });
     if (!Number.isSafeInteger(reward) || reward < 1 || reward > 1000000000) return res.status(400).json({ error: 'Reward must be a whole number between 1 and 1,000,000,000 ANV.' });
     const { data, error } = await supabase.from('anv_special_tasks').insert({
@@ -734,15 +734,19 @@ app.get('/api/sponsor/tasks', requireMiniApp, async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
     const telegramId = Number(req.telegramUser.id);
-    const { data, error } = await supabase
-      .from('sponsor_tasks')
-      .select('id,owner_telegram_id,title,target_url,total_views,completed_views,cost_per_view,total_cost,status,created_at')
-      .eq('status', 'active')
-      .neq('owner_telegram_id', telegramId)
-      .order('created_at', { ascending: true })
-      .limit(100);
+    const [{ data, error }, { data: completed, error: completedError }] = await Promise.all([
+      supabase.from('sponsor_tasks')
+        .select('id,owner_telegram_id,title,target_url,total_views,completed_views,cost_per_view,total_cost,status,created_at')
+        .eq('status', 'active').order('created_at', { ascending: true }).limit(100),
+      supabase.from('sponsor_task_user_claims').select('task_id').eq('telegram_id', telegramId)
+    ]);
     if (error) throw error;
-    return res.json({ tasks: (data || []).filter(t => Number(t.completed_views) < Number(t.total_views)) });
+    if (completedError) throw completedError;
+    const completedIds = new Set((completed || []).map(x => Number(x.task_id)));
+    return res.json({ tasks: (data || [])
+      .filter(t => Number(t.completed_views) < Number(t.total_views))
+      .filter(t => Number(t.owner_telegram_id) === telegramId || !completedIds.has(Number(t.id)))
+      .map(t => ({ ...t, is_owner: Number(t.owner_telegram_id) === telegramId })) });
   } catch (error) {
     console.error('Sponsor task list error:', error);
     return res.status(500).json({ error: 'Could not load sponsor tasks.' });
@@ -808,6 +812,11 @@ app.post('/api/sponsor/tasks/:id/click', requireMiniApp, async (req, res) => {
       const status = data?.reason === 'own_task' ? 403 : data?.reason === 'inactive' ? 409 : 404;
       return res.status(status).json({ error: messages[data?.reason] || 'Could not complete sponsor task.' });
     }
+    // Persist per-user completion so a rewarded sponsor task disappears from that user's feed.
+    const { error: claimSaveError } = await supabase.from('sponsor_task_user_claims').upsert({
+      task_id: taskId, telegram_id: Number(req.telegramUser.id), claimed_at: new Date().toISOString()
+    }, { onConflict: 'task_id,telegram_id', ignoreDuplicates: true });
+    if (claimSaveError) console.error('Sponsor task completion ledger error:', claimSaveError);
     return res.json({ ok: true, counted: Boolean(data.counted), reward: Number(data.reward || 0), target_url: data.target_url, completed_views: data.completed_views, total_views: data.total_views, status: data.status });
   } catch (error) {
     console.error('Sponsor task click error:', error);
@@ -1256,25 +1265,25 @@ app.post('/api/anv/mining/collect', requireMiniApp, async (req, res) => {
 app.get('/api/anv/daily/status', requireMiniApp, async (req, res) => {
   try {
     const today = new Date().toISOString().slice(0, 10);
-
-    const { data, error } = await supabase
-      .from('anv_task_claims')
-      .select('id, task_id, claim_date, reward')
-      .eq('telegram_id', req.telegramUser.id)
-      .eq('task_id', 'daily_checkin')
-      .eq('claim_date', today)
-      .maybeSingle();
-
+    const telegramId = Number(req.telegramUser.id);
+    const [{ data, error }, { data: streak, error: streakError }] = await Promise.all([
+      supabase.from('anv_task_claims').select('id, task_id, claim_date, reward')
+        .eq('telegram_id', telegramId).eq('task_id', 'daily_checkin').eq('claim_date', today).maybeSingle(),
+      supabase.from('anv_daily_checkin_streaks').select('streak_day,last_claim_date')
+        .eq('telegram_id', telegramId).maybeSingle()
+    ]);
     if (error) throw error;
-
+    if (streakError) throw streakError;
+    const lastDate = streak?.last_claim_date ? new Date(streak.last_claim_date + 'T00:00:00Z') : null;
+    const todayDate = new Date(today + 'T00:00:00Z');
+    const daysSince = lastDate ? Math.round((todayDate - lastDate) / 86400000) : 99;
+    const currentStreak = daysSince === 1 ? Number(streak?.streak_day || 0) : 0;
+    const nextDay = currentStreak >= 7 ? 1 : currentStreak + 1;
+    const rewards = [2, 5, 6, 8, 10, 12, 15];
     res.set('Cache-Control', 'no-store');
-
-    return res.json({
-      claimed: Boolean(data),
-      task_id: 'daily_checkin',
-      claim_date: today,
-      reward: data?.reward || 0
-    });
+    return res.json({ claimed: Boolean(data), task_id: 'daily_checkin', claim_date: today,
+      reward: data?.reward || 0, streak_day: Number(streak?.streak_day || 0),
+      next_day: nextDay, next_reward: rewards[nextDay - 1] });
   } catch (error) {
     console.error('ANV daily status error:', error);
     return res.status(500).json({
@@ -1287,8 +1296,8 @@ app.post('/api/anv/daily/claim', requireMiniApp, async (req, res) => {
   try {
     await ensureAnvAccount(req.telegramUser.id);
 
-    const { data, error } = await supabase.rpc('anv_claim_daily', {
-      p_telegram_id: req.telegramUser.id
+    const { data, error } = await supabase.rpc('anv_claim_daily_streak', {
+      p_telegram_id: Number(req.telegramUser.id)
     });
 
     if (error) throw error;
