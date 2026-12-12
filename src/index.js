@@ -632,16 +632,19 @@ app.get('/api/sponsor/tasks', requireMiniApp, async (req, res) => {
 
     const { data, error } = await supabase
       .from('sponsor_tasks')
-      .select('id,owner_telegram_id,title,target_url,total_views,completed_views,status,created_at')
+      .select('id,owner_telegram_id,title,target_url,total_views,completed_views,total_cost,status,created_at')
       .eq('status', 'active')
-      .lt('completed_views', 1000000000)
       .neq('owner_telegram_id', telegramId)
       .order('created_at', { ascending: false })
       .limit(100);
 
     if (error) throw error;
 
-    return res.json({ ok: true, tasks: data || [] });
+    const availableTasks = (data || []).filter(
+      task => Number(task.completed_views) < Number(task.total_views)
+    );
+
+    return res.json({ ok: true, tasks: availableTasks });
   } catch (error) {
     console.error('Sponsor tasks list error:', error);
     return res.status(500).json({ error: 'Could not load sponsor tasks.' });
