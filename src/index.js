@@ -1554,7 +1554,7 @@ app.post('/api/tasks/join', requireMiniApp, async (req, res) => {
   }
 });
 
-// USDT withdrawal: balance remains untouched until Admin approves.
+// USDT withdrawal: reserve/deduct the requested balance immediately; approval must not deduct it again. Rejection refunds the reserved amount.
 app.post('/api/withdraw', requireMiniApp, async (req, res) => {
   try {
     const amount = Number(req.body.amount);
