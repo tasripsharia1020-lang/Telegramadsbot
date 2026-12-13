@@ -1825,23 +1825,30 @@ app.get('/api/withdrawals', requireMiniApp, async (req, res) => {
 // Reply immediately; database registration/referral processing continues in background.
 bot.start(async (ctx) => {
   const payload = ctx.startPayload || '';
-  const match = payload.match(/^ref_(\\d+)$/);
+  const match = payload.match(/^ref_(\d+)$/);
   const welcomeMessage =
-    `🚀 WELCOME TO ANV VERSE! 💎\\n\\n` +
-    `Your journey to the ANV Universe starts here!\\n\\n` +
-    `✨ Explore your ANV Coin balance\\n` +
-    `⛏️ Start mining and earn ANV\\n` +
-    `🎯 Complete tasks and unlock rewards\\n` +
-    `👤 Manage your profile and track your progress\\n\\n` +
-    `🌌 Mine • Earn • Grow\\n\\n` +
-    `Tap below to open ANV VERSE and start your journey! 💙`;
+    `<b>🚀 WELCOME TO ANV VERSE</b> 💎\\n` +
+    `<i>MINE · EARN · GROW</i>\\n\\n` +
+    `Welcome to your ANV journey! 🌌\\n` +
+    `Your next adventure starts right here.\\n\\n` +
+    `<b>✨ WHAT YOU CAN DO</b>\\n` +
+    `💎 <b>Track Your ANV</b> — Check your balance and rewards.\\n` +
+    `⛏️ <b>Mine ANV</b> — Start mining and grow your coins.\\n` +
+    `🎯 <b>Complete Tasks</b> — Earn ANV by completing tasks.\\n` +
+    `👥 <b>Invite Friends</b> — Share the journey and earn rewards.\\n` +
+    `👤 <b>Your Profile</b> — Keep track of your progress.\\n\\n` +
+    `<b>🌠 YOUR JOURNEY. YOUR REWARDS. YOUR ANV.</b>\\n` +
+    `Tap the button below and step into ANV VERSE! 💙`;
 
   try {
     await ctx.reply(
       welcomeMessage,
-      Markup.inlineKeyboard([[
-        Markup.button.webApp('🚀 Open ANV Verse', cfg.appUrl)
-      ]])
+      {
+        parse_mode: 'HTML',
+        reply_markup: Markup.inlineKeyboard([[
+          Markup.button.webApp('🚀 OPEN ANV VERSE', cfg.appUrl)
+        ]]).reply_markup
+      }
     );
   } catch (error) {
     console.error('Start welcome reply error:', error);
