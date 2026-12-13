@@ -19,7 +19,7 @@ button,input{font:inherit}button{cursor:pointer}
 .top{height:66px;display:flex;align-items:center;justify-content:space-between;margin:0 0 13px;padding:5px 9px 5px 6px;border:1px solid #1768ed;border-radius:25px;background:linear-gradient(105deg,#071b48dd,#07102ee8 62%,#1b0750dd);box-shadow:0 0 13px #087dff70,inset 0 0 20px #087dff22;position:relative;overflow:hidden}
 .top:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(110deg,transparent 15%,#16dfff10 45%,transparent 75%)}
 .brand{display:flex;align-items:center;gap:11px;min-width:0;position:relative;z-index:1}
-.logo{width:54px;height:54px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:17px;letter-spacing:-.7px;font-weight:1000;color:white;background:linear-gradient(145deg,#c8ffff 0%,#08aaff 33%,#164cff 65%,#a700ff 100%);border:2px solid #8cf6ff;box-shadow:0 0 9px #00dfff,0 0 22px #007bff,inset 0 0 8px #fff;text-shadow:0 2px 5px #00306e}
+.logo{width:54px;height:54px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:17px;letter-spacing:-.7px;font-weight:1000;color:white;background:linear-gradient(145deg,#d9d0ff 0%,#765bff 34%,#176cff 68%,#32106f 100%);border:2px solid #a9a0ff;box-shadow:0 0 9px #695bff,0 0 22px #087dff,inset 0 0 8px #d9d0ff;text-shadow:0 2px 5px #00306e}
 .brandname{font-size:22px;line-height:1;font-weight:1000;letter-spacing:.2px;text-shadow:0 0 12px #168cff88}
 .sub{font-size:10px;color:#8eeaff;letter-spacing:2.5px;margin-top:6px;font-weight:800}
 .top-tools{display:flex;align-items:center;gap:8px;position:relative;z-index:1}
@@ -36,7 +36,7 @@ button,input{font:inherit}button{cursor:pointer}
 .hero:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 25%,#13cfff0b 48%,transparent 70%)}
 .eyebrow{font-size:12px;letter-spacing:1.1px;color:#d8f7ff;font-weight:900;text-shadow:0 0 9px #18bfff}
 .center{text-align:center}
-.coin{position:relative;z-index:1;width:124px;height:124px;margin:17px auto 12px;border-radius:50%;display:grid;place-items:center;font-size:35px;font-weight:1000;letter-spacing:-1px;color:#fff;background:radial-gradient(circle at 35% 23%,#d6ffff 0,#39d5ff 13%,#0879ff 38%,#082b83 69%,#140c50 100%);border:5px solid #8eeaff;box-shadow:inset 0 0 0 4px #ffffff4d,inset 0 0 20px #19dfff,0 0 10px #7beeff,0 0 27px #008cff,0 0 40px #a32cff55;text-shadow:0 2px 8px #001b65}
+.coin{position:relative;z-index:1;width:124px;height:124px;margin:17px auto 12px;border-radius:50%;display:grid;place-items:center;font-size:35px;font-weight:1000;letter-spacing:-1px;color:#fff;background:radial-gradient(circle at 35% 23%,#e1dcff 0,#987bff 13%,#286dff 38%,#102c86 69%,#24104f 100%);border:5px solid #aaa0ff;box-shadow:inset 0 0 0 4px #ffffff4d,inset 0 0 20px #8067ff,0 0 10px #a99aff,0 0 27px #087dff,0 0 40px #a32cff77;text-shadow:0 2px 8px #001b65}
 .coin:before{content:"";position:absolute;inset:-13px -35px;border:3px solid transparent;border-top-color:#1eeaff;border-bottom-color:#087fff;border-radius:50%;transform:rotate(-17deg);filter:drop-shadow(0 0 5px #00dfff);pointer-events:none}
 .coin:after{content:"";position:absolute;inset:5px;border-radius:50%;border:1px solid #d6ffff88;box-shadow:inset 0 0 12px #3beaff88}
 .balance{text-align:center;font-size:38px;font-weight:1000;letter-spacing:.3px;text-shadow:0 0 16px #168cff88}
@@ -168,7 +168,7 @@ button,input{font:inherit}button{cursor:pointer}
 #appLoader:after{width:390px;height:390px;border-color:#a44bff1c;box-shadow:0 0 0 1px #a44bff08,inset 0 0 55px #087dff0a;animation:loaderOrbit 12s linear infinite}
 #appLoader.hidden{opacity:0;visibility:hidden;pointer-events:none}
 #appLoader .loader-brand{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:13px;padding:29px 35px 26px;min-width:min(310px,90vw);border:1px solid #43cfff55;border-radius:30px;background:linear-gradient(145deg,#0a2864b8,#07132fd9 58%,#170b45c9);box-shadow:0 18px 55px #0009,0 0 28px #087dff38,inset 0 1px 0 #ffffff20;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
-#appLoader .loader-mark{position:relative;width:96px;height:96px;display:grid;place-items:center;border-radius:50%;font-size:23px;letter-spacing:-1px;font-weight:1000;line-height:1;color:#fff;background:linear-gradient(145deg,#d8ffff 0%,#19c9ff 30%,#165bfa 66%,#9a32ff 100%);border:2px solid #a8f7ff;box-shadow:0 0 13px #00dfff,0 0 34px #087dff99,inset 0 1px 8px #ffffffa8;text-shadow:0 3px 8px #00245e;animation:loaderFloat 2.8s ease-in-out infinite}
+#appLoader .loader-mark{position:relative;width:96px;height:96px;display:grid;place-items:center;border-radius:50%;font-size:23px;letter-spacing:-1px;font-weight:1000;line-height:1;color:#fff;background:linear-gradient(145deg,#e2dcff 0%,#987dff 30%,#286dff 66%,#4b18a8 100%);border:2px solid #b8aaff;box-shadow:0 0 13px #8874ff,0 0 34px #087dff99,inset 0 1px 8px #ffffffa8;text-shadow:0 3px 8px #00245e;animation:loaderFloat 2.8s ease-in-out infinite}
 #appLoader .loader-mark:after{content:"";position:absolute;inset:-9px;border:1px solid #64eaff80;border-radius:50%;box-shadow:0 0 19px #00bfff38;animation:loaderPulse 2s ease-in-out infinite}
 #appLoader .loader-title{font-size:23px;font-weight:1000;letter-spacing:1.5px;color:#f5fdff;text-shadow:0 0 17px #168cff99}
 #appLoader .loader-tagline{margin-top:-7px;font-size:9px;font-weight:900;letter-spacing:3.1px;color:#83dfff}
@@ -362,7 +362,7 @@ button,input{font:inherit}button{cursor:pointer}
   <div class="withdraw-success-icon">✓</div>
   <div class="withdraw-success-kicker">ANV VERSE · WALLET</div>
   <div class="withdraw-success-title" id="withdrawSuccessTitle">WITHDRAWAL SUCCESSFUL!</div>
-  <div class="withdraw-success-text">Your withdrawal request has been successfully submitted and sent for admin review. You’ll be notified when it is processed.</div>
+  <div class="withdraw-success-text">Your withdrawal request has been successfully submitted. You’ll be notified once it has been processed.</div>
   <button type="button" class="withdraw-success-ok" onclick="closeWithdrawSuccess()">GOT IT</button>
  </div>
 </div>
