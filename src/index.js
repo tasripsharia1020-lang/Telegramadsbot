@@ -644,13 +644,23 @@ app.get('/api/special-tasks', requireMiniApp, async (req, res) => {
     const telegramId = Number(req.telegramUser.id);
     const [{ data: tasks, error: taskError }, { data: claims, error: claimError }] = await Promise.all([
       supabase.from('anv_special_tasks').select('id,title,task_type,task_url,reward_anv,created_at').eq('status', 'active').order('created_at', { ascending: false }).limit(200),
-      supabase.from('anv_special_task_claims').select('task_id').eq('telegram_id', telegramId)
+      supabase.from('anv_special_task_claims').select('task_id,claimed_at').eq('telegram_id', telegramId).order('claimed_at', { ascending: false })
     ]);
     if (taskError) throw taskError;
     if (claimError) throw claimError;
-    const claimed = new Set((claims || []).map(x => Number(x.task_id)));
+    const latestClaim = new Map();
+    for (const claim of (claims || [])) {
+      const id = Number(claim.task_id);
+      if (!latestClaim.has(id)) latestClaim.set(id, new Date(claim.claimed_at).getTime());
+    }
+    const cooldownMs = 12 * 60 * 60 * 1000;
+    const now = Date.now();
+    const availableTasks = (tasks || []).filter(task => {
+      const lastClaim = latestClaim.get(Number(task.id));
+      return lastClaim === undefined || !Number.isFinite(lastClaim) || now - lastClaim >= cooldownMs;
+    });
     res.set('Cache-Control', 'no-store');
-    return res.json({ tasks: (tasks || []).filter(t => !claimed.has(Number(t.id))), is_admin: telegramId === cfg.adminId });
+    return res.json({ tasks: availableTasks, is_admin: telegramId === cfg.adminId });
   } catch (error) {
     console.error('Special task list error:', error);
     return res.status(500).json({ error: 'Could not load Special Tasks.' });
@@ -704,11 +714,14 @@ app.post('/api/special-tasks/:id/claim', requireMiniApp, async (req, res) => {
     const { data, error } = await supabase.rpc('anv_claim_special_task', { p_task_id: taskId, p_telegram_id: Number(req.telegramUser.id) });
     if (error) throw error;
     if (!data?.ok) {
+      if (data?.error === 'cooldown') {
+        return res.status(429).json({ error: 'You can claim this task again after 12 hours.', available_at: data.available_at || null });
+      }
       const message = data?.error === 'already_claimed' ? 'You have already claimed this task.' : 'This task is no longer available.';
       return res.status(data?.error === 'already_claimed' ? 409 : 404).json({ error: message });
     }
     res.set('Cache-Control', 'no-store');
-    return res.json({ ok: true, reward: Number(data.reward || task.reward_anv), task_id: taskId });
+    return res.json({ ok: true, reward: Number(data.reward || task.reward_anv), task_id: taskId, next_available_at: data.next_available_at || null });
   } catch (error) {
     console.error('Special task claim error:', error);
     return res.status(500).json({ error: 'Could not claim this task.' });
