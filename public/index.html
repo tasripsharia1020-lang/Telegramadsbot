@@ -218,6 +218,19 @@ button,input{font:inherit}button{cursor:pointer}
 .anv-modal-actions button.primary{border-color:#75edff;color:white;background:linear-gradient(105deg,#087dff,#08c9ed 55%,#853dff);box-shadow:0 0 16px #087dff66}
 @keyframes anvFade{from{opacity:0}to{opacity:1}}
 
+
+/* Premium withdrawal success popup */
+.withdraw-success-backdrop{position:fixed;inset:0;z-index:10001;display:none;align-items:center;justify-content:center;padding:22px;background:rgba(1,6,24,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.withdraw-success-backdrop.show{display:flex;animation:anvFade .2s ease-out}
+.withdraw-success-card{width:min(100%,360px);position:relative;overflow:hidden;text-align:center;padding:27px 22px 21px;border:1.5px solid #27e6ff;border-right-color:#a34cff;border-radius:27px;background:radial-gradient(circle at 50% 0%,#124f9b 0,transparent 48%),linear-gradient(150deg,#092451,#061432 60%,#180b43);box-shadow:0 0 0 1px #8e43ff55,0 0 28px #078dff99,0 0 50px #9c31ff55,inset 0 0 25px #078dff22;color:#f7fcff;animation:withdrawPop .32s cubic-bezier(.2,.9,.25,1.2)}
+.withdraw-success-card:before{content:"";position:absolute;top:0;left:12%;width:76%;height:2px;background:linear-gradient(90deg,transparent,#20e8ff,#a42cff,transparent);box-shadow:0 0 15px #20e8ff}
+.withdraw-success-icon{width:76px;height:76px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;font-size:39px;font-weight:900;color:#fff;background:radial-gradient(circle at 35% 25%,#36f9ff,#087dff 58%,#712cff);border:2px solid #a3f8ff;box-shadow:0 0 0 7px #0b9dff20,0 0 24px #08cfff,0 0 38px #812cff66;text-shadow:0 2px 8px #003b8c}
+.withdraw-success-kicker{font-size:10px;font-weight:950;letter-spacing:2.4px;color:#71edff;margin-bottom:8px}
+.withdraw-success-title{font-size:22px;line-height:1.2;font-weight:1000;letter-spacing:.1px;color:#fff;text-shadow:0 0 14px #168cff99}
+.withdraw-success-text{font-size:13px;line-height:1.65;color:#c9dcf8;margin:12px 0 20px}
+.withdraw-success-ok{width:100%;min-height:48px;border:1px solid #a1f6ff;border-radius:16px;color:white;font-size:14px;font-weight:1000;letter-spacing:.6px;background:linear-gradient(100deg,#087dff,#08cfee 55%,#8b35ff);box-shadow:0 0 17px #078dff88,inset 0 1px 5px #ffffff66}
+@keyframes withdrawPop{from{opacity:0;transform:translateY(15px) scale(.88)}to{opacity:1;transform:translateY(0) scale(1)}}
+
 </style>
 </head>
 <body>
@@ -343,11 +356,24 @@ button,input{font:inherit}button{cursor:pointer}
  </div>
 </div>
 
+
+<div class="withdraw-success-backdrop" id="withdrawSuccessBackdrop" role="dialog" aria-modal="true" aria-labelledby="withdrawSuccessTitle">
+ <div class="withdraw-success-card">
+  <div class="withdraw-success-icon">✓</div>
+  <div class="withdraw-success-kicker">ANV VERSE · WALLET</div>
+  <div class="withdraw-success-title" id="withdrawSuccessTitle">WITHDRAWAL SUCCESSFUL!</div>
+  <div class="withdraw-success-text">Your withdrawal request has been successfully submitted and sent for admin review. You’ll be notified when it is processed.</div>
+  <button type="button" class="withdraw-success-ok" onclick="closeWithdrawSuccess()">GOT IT</button>
+ </div>
+</div>
+
 <script>
 const API='https://telegramadsbot-0oan.onrender.com',tg=window.Telegram?.WebApp,initData=tg?.initData||'',headers={'Content-Type':'application/json','X-Telegram-Init-Data':initData};
 let account=null,mining=null,settings={},legacyUser=null,miningTicker=null,joinOpened=false,adStatus=null,popupAdSession=null,popupSessionPromise=null;
 if(tg){tg.ready();tg.expand()}
 function toast(m){const e=document.getElementById('toast');e.textContent=m;e.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.display='none',3000)}
+function showWithdrawSuccess(){document.getElementById('withdrawSuccessBackdrop')?.classList.add('show')}
+function closeWithdrawSuccess(){document.getElementById('withdrawSuccessBackdrop')?.classList.remove('show')}
 function anvConfirm(message,{title='ANV VERSE',icon='✦',confirmText='CONFIRM',cancelText='CANCEL'}={}){return new Promise(resolve=>{const back=document.getElementById('anvConfirmBackdrop'),msg=document.getElementById('anvConfirmMessage'),ttl=document.getElementById('anvConfirmTitle'),ico=document.getElementById('anvConfirmIcon'),ok=document.getElementById('anvConfirmOk'),cancel=document.getElementById('anvConfirmCancel');ttl.textContent=title;msg.textContent=message;ico.textContent=icon;ok.textContent=confirmText;cancel.textContent=cancelText;back.classList.add('show');const finish=value=>{back.classList.remove('show');ok.removeEventListener('click',yes);cancel.removeEventListener('click',no);back.removeEventListener('click',outside);document.removeEventListener('keydown',esc);resolve(value)};const yes=()=>finish(true),no=()=>finish(false),outside=e=>{if(e.target===back)no()},esc=e=>{if(e.key==='Escape')no()};ok.addEventListener('click',yes);cancel.addEventListener('click',no);back.addEventListener('click',outside);document.addEventListener('keydown',esc)})}
 
 function fmt(v){return Number(v||0).toLocaleString('en-US')}
@@ -574,7 +600,7 @@ async function maybeShowDailyOpenAd(){
 }
 function previewAnvSwap(){const amount=Number(document.getElementById('swapAnvAmount')?.value||0);const estimate=document.getElementById('swapUsdtEstimate');if(estimate)estimate.textContent='$'+(Number.isSafeInteger(amount)&&amount>0?(amount*0.0005).toFixed(6):'0.000000')+' USDT'}
 async function submitAnvSwap(){const input=document.getElementById('swapAnvAmount'),button=document.getElementById('swapAnvButton'),amount=Number(input.value);if(!Number.isSafeInteger(amount)||amount<=0)return toast('Enter a whole-number ANV amount.');if(amount>Number(account?.balance||0))return toast('Your ANV balance is not enough.');button.disabled=true;button.textContent='PROCESSING...';try{const r=await api('/api/anv/swap',{method:'POST',body:JSON.stringify({amount})});toast('Swap successful: '+fmt(r.anv_debited)+' ANV → '+money(r.usdt_credited)+' USDT');input.value='';previewAnvSwap();await loadAll();await loadWithdrawals()}catch(e){toast(e.message||'Swap failed.')}finally{button.disabled=false;button.textContent='SWAP ANV TO USDT'}}
-async function withdrawUSDT(){const amount=Number(document.getElementById('withdrawAmount').value),address=document.getElementById('withdrawAddress').value.trim();if(!Number.isFinite(amount)||amount<0.20)return toast('Minimum withdrawal is 0.20 USDT.');if(!/^0x[a-fA-F0-9]{40}$/.test(address))return toast('Enter a valid BEP20 address.');try{const r=await api('/api/withdraw',{method:'POST',body:JSON.stringify({amount:Math.round(amount*1000000),method:'USDT (BNB Smart Chain BEP20)',details:address})});toast(r.admin_notified?'Request sent to admin.':'Request created; admin notification pending.');document.getElementById('withdrawAmount').value='';await loadAll();await loadWithdrawals()}catch(e){toast(e.message)}}
+async function withdrawUSDT(){const amount=Number(document.getElementById('withdrawAmount').value),address=document.getElementById('withdrawAddress').value.trim();if(!Number.isFinite(amount)||amount<0.20)return toast('Minimum withdrawal is 0.20 USDT.');if(!/^0x[a-fA-F0-9]{40}$/.test(address))return toast('Enter a valid BEP20 address.');try{await api('/api/withdraw',{method:'POST',body:JSON.stringify({amount:Math.round(amount*1000000),method:'USDT (BNB Smart Chain BEP20)',details:address})});document.getElementById('withdrawAmount').value='';showWithdrawSuccess();await loadAll();await loadWithdrawals()}catch(e){toast(e.message)}}
 async function loadWithdrawals(){try{const r=await api('/api/withdrawals'),e=document.getElementById('withdrawHistory');if(!r.withdrawals?.length){e.textContent='No withdrawals yet.';return}e.innerHTML=r.withdrawals.map(x=>{const tx=x.transaction_hash?`<div class="muted">TX: <a style="color:#68dfff" href="https://bscscan.com/tx/${encodeURIComponent(x.transaction_hash)}" target="_blank" rel="noopener">View on BscScan</a></div>`:'';return `<div class="listitem"><div class="row"><b>${money(x.amount)} USDT</b><span class="status-pill">${escapeHTML(x.status||'pending')}</span></div><div class="muted">${escapeHTML(new Date(x.created_at).toLocaleString())}</div>${x.paid_at?`<div class="muted">Paid: ${escapeHTML(new Date(x.paid_at).toLocaleString())}</div>`:''}${tx}</div>`}).join('')}catch(e){document.getElementById('withdrawHistory').textContent='Could not load withdrawals.'}}
 function safeDate(v){const d=v?new Date(v):null;return d&&!Number.isNaN(d.getTime())?d.toLocaleString():'Date unavailable'}
 async function loadHistory(){const a=document.getElementById('anvHistoryList'),w=document.getElementById('usdtHistoryList');a.innerHTML='<div class="muted">Loading ANV activity...</div>';w.innerHTML='<div class="muted">Loading withdrawal history...</div>';const results=await Promise.allSettled([api('/api/anv/history'),api('/api/withdrawals')]);const ar=results[0],wr=results[1];if(ar.status==='fulfilled'){const items=ar.value.transactions||[];a.innerHTML=items.length?items.map(x=>{const credit=String(x.transaction_type||'credit').toLowerCase()==='credit';const label=x.description||x.source||x.transaction_type||'ANV activity';return `<div class="history-item"><div class="history-meta"><b>${escapeHTML(label)}</b><small>${escapeHTML(safeDate(x.created_at))} · ${escapeHTML(x.source||'ANV')}</small></div><div class="history-amount ${credit?'positive':'negative'}">${credit?'+':'−'}${fmt(x.amount)} ANV</div></div>`}).join(''):'<div class="muted">No ANV activity recorded yet.</div>'}else{a.innerHTML='<div class="muted">ANV history is temporarily unavailable.</div>'}if(wr.status==='fulfilled'){const items=wr.value.withdrawals||[];w.innerHTML=items.length?items.map(x=>{const status=String(x.status||'pending').toLowerCase();const tx=x.transaction_hash?`<small><a style="color:#68dfff" href="https://bscscan.com/tx/${encodeURIComponent(x.transaction_hash)}" target="_blank" rel="noopener">View transaction on BscScan ↗</a></small>`:'';return `<div class="history-item"><div class="history-meta"><b>${money(x.amount)} USDT withdrawal</b><small>${escapeHTML(safeDate(x.created_at))}</small>${x.paid_at?`<small>Paid: ${escapeHTML(safeDate(x.paid_at))}</small>`:''}${tx}</div><span class="status-pill">${escapeHTML(status.replace(/_/g,' '))}</span></div>`}).join(''):'<div class="muted">No USDT withdrawal requests yet.</div>'}else{w.innerHTML='<div class="muted">Withdrawal history is temporarily unavailable.</div>'}}
