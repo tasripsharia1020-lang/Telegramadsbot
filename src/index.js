@@ -633,7 +633,7 @@ app.get('/api/monetag/postback', async (req, res) => {
 });
 
 
-// Admin-created Special Tasks. Admin can add unlimited tasks; users claim each task once.
+// Admin-created Special Tasks. Admin can add unlimited tasks; users can claim each task once every 12 hours.
 function requireAdmin(req, res, next) {
   if (Number(req.telegramUser?.id) !== cfg.adminId) return res.status(403).json({ error: 'Admin access only.' });
   next();
@@ -655,12 +655,14 @@ app.get('/api/special-tasks', requireMiniApp, async (req, res) => {
     }
     const cooldownMs = 12 * 60 * 60 * 1000;
     const now = Date.now();
-    const availableTasks = (tasks || []).filter(task => {
+    const taskStates = (tasks || []).map(task => {
       const lastClaim = latestClaim.get(Number(task.id));
-      return lastClaim === undefined || !Number.isFinite(lastClaim) || now - lastClaim >= cooldownMs;
+      const claimed = Number.isFinite(lastClaim);
+      const availableAt = claimed ? lastClaim + cooldownMs : null;
+      return { ...task, claimed: Boolean(claimed && availableAt > now), available_at: claimed ? new Date(availableAt).toISOString() : null };
     });
     res.set('Cache-Control', 'no-store');
-    return res.json({ tasks: availableTasks, is_admin: telegramId === cfg.adminId });
+    return res.json({ tasks: taskStates, is_admin: telegramId === cfg.adminId });
   } catch (error) {
     console.error('Special task list error:', error);
     return res.status(500).json({ error: 'Could not load Special Tasks.' });
