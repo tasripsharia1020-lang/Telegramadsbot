@@ -1826,25 +1826,23 @@ app.get('/api/withdrawals', requireMiniApp, async (req, res) => {
 bot.start(async (ctx) => {
   const payload = ctx.startPayload || '';
   const match = payload.match(/^ref_(\d+)$/);
-  const welcomeMessage =
-    `<b>🚀 WELCOME TO ANV VERSE</b> 💎\\n` +
-    `<i>MINE · EARN · GROW</i>\\n\\n` +
-    `Welcome to your ANV journey! 🌌\\n` +
-    `Your next adventure starts right here.\\n\\n` +
-    `<b>✨ WHAT YOU CAN DO</b>\\n` +
-    `💎 <b>Track Your ANV</b> — Check your balance and rewards.\\n` +
-    `⛏️ <b>Mine ANV</b> — Start mining and grow your coins.\\n` +
-    `🎯 <b>Complete Tasks</b> — Earn ANV by completing tasks.\\n` +
-    `👥 <b>Invite Friends</b> — Share the journey and earn rewards.\\n` +
-    `👤 <b>Your Profile</b> — Keep track of your progress.\\n\\n` +
-    `<b>🌠 YOUR JOURNEY. YOUR REWARDS. YOUR ANV.</b>\\n` +
-    `Tap the button below and step into ANV VERSE! 💙`;
+  const welcomeMessage = `🚀 WELCOME TO ANV VERSE! 💎
+
+Your journey to the ANV Universe starts here!
+
+✨ Explore your ANV Coin balance
+⛏️ Start mining and earn ANV
+🎯 Complete tasks and unlock rewards
+👤 Manage your profile and track your progress
+
+🌌 Mine • Earn • Grow
+
+Tap below to open ANV VERSE and start your journey! 💙`;
 
   try {
     await ctx.reply(
       welcomeMessage,
       {
-        parse_mode: 'HTML',
         reply_markup: Markup.inlineKeyboard([[
           Markup.button.webApp('🚀 OPEN ANV VERSE', cfg.appUrl)
         ]]).reply_markup
