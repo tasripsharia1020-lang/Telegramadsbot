@@ -192,9 +192,10 @@ button,input{font:inherit}button{cursor:pointer}
 .sponsor-wrap{margin-top:22px;padding:15px;border:1px solid #247bff;border-radius:20px;background:linear-gradient(145deg,#071b3fee,#082b55ee 58%,#061631ee);box-shadow:0 0 18px #087dff22}
 .sponsor-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
 .sponsor-title{font-size:17px;font-weight:900;color:#f1f8ff}.sponsor-sub{font-size:11px;color:#b9d9f8;margin-top:4px}
-.sponsor-switch{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
-.sponsor-switch button{min-height:58px;padding:12px 9px;border:1px solid #278cff;border-radius:15px;color:#d8f2ff;background:linear-gradient(145deg,#081a3b,#0a2850);font-weight:900;letter-spacing:.25px;box-shadow:inset 0 0 12px #168cff12;transition:.2s}
-.sponsor-switch button.active{background:linear-gradient(110deg,#087dff,#08c9ed 60%,#6555ff);color:white;border-color:#72edff;box-shadow:0 0 17px #087dff66,inset 0 1px 0 #ffffff55}
+.sponsor-switch{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0 15px}
+.sponsor-switch button{min-height:44px;padding:9px 8px;border:1px solid #278cff;border-radius:13px;color:#dff7ff;background:linear-gradient(135deg,#092957,#14245a 58%,#25164f);font-size:12px;line-height:1.2;font-weight:950;letter-spacing:.35px;box-shadow:0 3px 12px #087dff22,inset 0 1px 0 #ffffff12;transition:background .2s,border-color .2s,box-shadow .2s,transform .2s}
+.sponsor-switch button:active{transform:scale(.98)}
+.sponsor-switch button.active{background:linear-gradient(105deg,#087dff 0%,#08c9ed 52%,#7652ff 100%);color:#fff;border-color:#91f5ff;box-shadow:0 0 16px #087dff66,0 0 7px #9b65ff55,inset 0 1px 0 #ffffff70;text-shadow:0 1px 5px #06204d}
 .sponsor-page-title{font-size:15px;font-weight:900;color:#eaf8ff;margin:8px 0 10px}
 .sponsor-create-page{padding:13px;border:1px solid #287bce;border-radius:16px;background:linear-gradient(145deg,#071a3a,#0b2850);box-shadow:inset 0 0 18px #087dff12}
 .sponsor-my-section{margin-top:18px;padding-top:14px;border-top:1px solid #2868a5}
@@ -272,7 +273,7 @@ button,input{font:inherit}button{cursor:pointer}
  </div>
 
  <div class="sponsor-wrap">
-  <div class="sponsor-head"><div><div class="sponsor-title">Sponsor Tasks</div><div class="sponsor-sub">Complete sponsor links and earn 5 ANV per unique task.</div></div></div>
+  <div class="sponsor-head"><div><div class="sponsor-title">Sponsor Tasks</div></div></div>
   <div class="sponsor-switch"><button id="sponsorBrowseTab" class="active" onclick="showSponsorPanel('browse')">✦ AVAILABLE TASKS</button><button id="sponsorCreateTab" onclick="showSponsorPanel('create')">＋ CREATE TASK</button></div>
   <div id="sponsorBrowsePanel" class="sponsor-panel active"><div id="sponsorTaskList"><div class="sponsor-empty">Loading sponsor tasks...</div></div></div>
   <div id="sponsorCreatePanel" class="sponsor-panel">
