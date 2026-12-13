@@ -1822,41 +1822,34 @@ app.get('/api/withdrawals', requireMiniApp, async (req, res) => {
 });
 
 // Telegram bot start and user commands.
+// Reply immediately; database registration/referral processing continues in background.
 bot.start(async (ctx) => {
+  const payload = ctx.startPayload || '';
+  const match = payload.match(/^ref_(\\d+)$/);
+  const welcomeMessage =
+    `🚀 WELCOME TO ANV VERSE! 💎\\n\\n` +
+    `Your journey to the ANV Universe starts here!\\n\\n` +
+    `✨ Explore your ANV Coin balance\\n` +
+    `⛏️ Start mining and earn ANV\\n` +
+    `🎯 Complete tasks and unlock rewards\\n` +
+    `👤 Manage your profile and track your progress\\n\\n` +
+    `🌌 Mine • Earn • Grow\\n\\n` +
+    `Tap below to open ANV VERSE and start your journey! 💙`;
+
   try {
-    const payload = ctx.startPayload || '';
-    const match = payload.match(/^ref_(\d+)$/);
-
-    await saveUser(
-      ctx.from,
-      match ? Number(match[1]) : null
-    );
-
-    const welcomeMessage =
-      `🚀 WELCOME TO ANV VERSE! 💎\n\n` +
-      `Your journey to the ANV Universe starts here!\n\n` +
-      `✨ Explore your ANV Coin balance\n` +
-      `⛏️ Start mining and earn ANV\n` +
-      `🎯 Complete tasks and unlock rewards\n` +
-      `👤 Manage your profile and track your progress\n\n` +
-      `🌌 Mine • Earn • Grow\n\n` +
-      `Tap below to open ANV VERSE and start your journey! 💙`;
-
     await ctx.reply(
       welcomeMessage,
-      Markup.inlineKeyboard([
-        [
-          Markup.button.webApp(
-            '🚀 Open ANV Verse',
-            cfg.appUrl
-          )
-        ]
-      ])
+      Markup.inlineKeyboard([[
+        Markup.button.webApp('🚀 Open ANV Verse', cfg.appUrl)
+      ]])
     );
   } catch (error) {
-    console.error('Start error:', error);
-    await ctx.reply('Sorry, setup failed. Please try again later.');
+    console.error('Start welcome reply error:', error);
+    return;
   }
+
+  saveUser(ctx.from, match ? Number(match[1]) : null)
+    .catch(error => console.error('Background /start user save error:', error));
 });
 
 bot.command('id', (ctx) => {
