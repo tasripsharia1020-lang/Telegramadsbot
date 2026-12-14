@@ -1997,9 +1997,51 @@ bot.action(/^wd_(approve|reject)_([0-9a-f-]{36})$/i, async (ctx) => {
       );
     }
 
-    await ctx.editMessageText(
-      `Withdrawal ${approve ? 'approved' : 'rejected and refunded'}.\nID: ${id}`
-    );
+    if (approve) {
+      // Build a copy-ready approval receipt for the Admin to share in the group.
+      const { data: withdrawal, error: withdrawalError } = await supabase
+        .from('withdrawals')
+        .select('id, telegram_id, amount, payment_method, payment_details')
+        .eq('id', id)
+        .maybeSingle();
+      if (withdrawalError) throw withdrawalError;
+      if (!withdrawal) throw new Error('Approved withdrawal details could not be loaded.');
+
+      const { data: user, error: userError } = await supabase
+        .from('users')
+        .select('telegram_id, username, first_name')
+        .eq('telegram_id', withdrawal.telegram_id)
+        .maybeSingle();
+      if (userError) throw userError;
+
+      const rawUserId = String(withdrawal.telegram_id || '');
+      const maskedUserId = rawUserId.length > 5
+        ? `${rawUserId.slice(0, 3)}•••${rawUserId.slice(-2)}`
+        : rawUserId;
+      const rawWallet = String(withdrawal.payment_details || '');
+      const maskedWallet = rawWallet.length > 16
+        ? `${rawWallet.slice(0, 8)}…${rawWallet.slice(-6)}`
+        : rawWallet;
+      const userName = user?.first_name || (user?.username ? `@${user.username}` : 'User');
+      const userLabel = user?.username && user?.first_name
+        ? `${userName} (@${user.username})`
+        : userName;
+      const receipt =
+        `✅ WITHDRAWAL APPROVED\n` +
+        `━━━━━━━━━━━━━━━━━━\n` +
+        `👤 User: ${userLabel}\n` +
+        `🆔 ID: ${maskedUserId}\n` +
+        `💵 Amount: $${(Number(withdrawal.amount || 0) / 1000000).toFixed(2)}\n` +
+        `🪙 Asset: USDT (BEP20)\n` +
+        `📬 Wallet: ${maskedWallet}\n` +
+        `🕒 Time: ${new Date().toUTCString()}\n` +
+        `━━━━━━━━━━━━━━━━━━\n` +
+        `🎮 Play and earn: @Adeearnbot`;
+
+      await ctx.editMessageText(receipt);
+    } else {
+      await ctx.editMessageText(`❌ WITHDRAWAL REJECTED\nID: ${id}\nThe reserved balance has been refunded.`);
+    }
 
     await ctx.answerCbQuery('Done');
   } catch (error) {
