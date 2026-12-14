@@ -643,7 +643,7 @@ app.get('/api/special-tasks', requireMiniApp, async (req, res) => {
   try {
     const telegramId = Number(req.telegramUser.id);
     const [{ data: tasks, error: taskError }, { data: claims, error: claimError }] = await Promise.all([
-      supabase.from('anv_special_tasks').select('id,title,task_type,task_url,reward_anv,created_at').eq('status', 'active').order('created_at', { ascending: false }).limit(200),
+      supabase.from('anv_special_tasks').select('id,title,task_type,task_url,icon_url,reward_anv,created_at').eq('status', 'active').order('created_at', { ascending: false }).limit(200),
       supabase.from('anv_special_task_claims').select('task_id,claimed_at').eq('telegram_id', telegramId).order('claimed_at', { ascending: false })
     ]);
     if (taskError) throw taskError;
@@ -671,7 +671,7 @@ app.get('/api/special-tasks', requireMiniApp, async (req, res) => {
 
 app.get('/api/special-tasks/admin', requireMiniApp, requireAdmin, async (req, res) => {
   try {
-    const { data, error } = await supabase.from('anv_special_tasks').select('id,title,task_type,task_url,reward_anv,created_at').order('created_at', { ascending: false }).limit(200);
+    const { data, error } = await supabase.from('anv_special_tasks').select('id,title,task_type,task_url,icon_url,reward_anv,created_at').order('created_at', { ascending: false }).limit(200);
     if (error) throw error;
     res.set('Cache-Control', 'no-store');
     return res.json({ tasks: data || [] });
@@ -690,13 +690,16 @@ app.post('/api/special-tasks', requireMiniApp, requireAdmin, async (req, res) =>
     let parsedUrl;
     try { parsedUrl = new URL(rawUrl); } catch { parsedUrl = null; }
     if (title.length < 2 || title.length > 100) return res.status(400).json({ error: 'Task title must be 2–100 characters.' });
-    if (!['website', 'join_channel', 'join_group', 'react_post'].includes(taskType)) return res.status(400).json({ error: 'Invalid task type.' });
+    if (!['website', 'join_channel', 'join_group', 'react_post', 'bot_promo'].includes(taskType)) return res.status(400).json({ error: 'Invalid task type.' });
     if (!parsedUrl || !['http:', 'https:'].includes(parsedUrl.protocol)) return res.status(400).json({ error: 'Enter a valid HTTP or HTTPS task link.' });
+    const rawIconUrl = String(req.body?.icon_url || '').trim();
+    let parsedIconUrl = null;
+    if (taskType === 'bot_promo' && rawIconUrl) { try { parsedIconUrl = new URL(rawIconUrl); } catch { parsedIconUrl = null; } if (!parsedIconUrl || !['http:', 'https:'].includes(parsedIconUrl.protocol)) return res.status(400).json({ error: 'Enter a valid bot logo image URL.' }); }
     if (!Number.isSafeInteger(reward) || reward < 1 || reward > 1000000000) return res.status(400).json({ error: 'Reward must be a whole number between 1 and 1,000,000,000 ANV.' });
     const { data, error } = await supabase.from('anv_special_tasks').insert({
-      title, task_type: taskType, task_url: parsedUrl.href, chat_id: null,
+      title, task_type: taskType, task_url: parsedUrl.href, chat_id: null, icon_url: parsedIconUrl?.href || null,
       reward_anv: reward, created_by: Number(req.telegramUser.id), status: 'active'
-    }).select('id,title,task_type,task_url,reward_anv,status').single();
+    }).select('id,title,task_type,task_url,icon_url,reward_anv,status').single();
     if (error) throw error;
     return res.json({ ok: true, task: data });
   } catch (error) {
