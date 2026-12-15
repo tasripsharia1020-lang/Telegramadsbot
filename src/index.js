@@ -41,7 +41,7 @@ const cfg = {
 const monetag = {
   zoneId: process.env.MONETAG_ZONE_ID || '12354877',
   secret: process.env.MONETAG_POSTBACK_SECRET || '',
-  reward: 10,
+  reward: 5,
   dailyLimit: 5,
   enabled: process.env.MONETAG_ENABLED === 'true'
 };
@@ -876,7 +876,6 @@ app.get('/api/config', async (req, res) => {
       dailyReward,
       referralReward
     ] = await Promise.all([
-      getAnvSetting('mining_reward', 0),
       getAnvSetting('mining_cycle_hours', 24),
       getAnvSetting('daily_checkin_reward', 0),
       getAnvSetting('referral_reward', 0)
@@ -1053,7 +1052,6 @@ app.get('/api/anv/me', requireMiniApp, async (req, res) => {
     const [
       accountResult,
       sessionResult,
-      miningReward,
       miningHours,
       dailyReward,
       referralReward
@@ -1073,7 +1071,6 @@ app.get('/api/anv/me', requireMiniApp, async (req, res) => {
         .limit(1)
         .maybeSingle(),
 
-      getAnvSetting('mining_reward', 0),
       getAnvSetting('mining_cycle_hours', 24),
       getAnvSetting('daily_checkin_reward', 0),
       getAnvSetting('referral_reward', 0)
@@ -1085,18 +1082,24 @@ app.get('/api/anv/me', requireMiniApp, async (req, res) => {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.set('Pragma', 'no-cache');
 
+    const currentBalance = Math.max(0, Number(accountResult.data?.balance || 0));
+    const miningLevel = Math.min(6, Math.floor(currentBalance / 1000) + 1);
+    const currentMiningReward = miningLevel * 10;
+    const accountData = accountResult.data || {
+      telegram_id: telegramId,
+      balance: 0,
+      total_earned: 0,
+      mining_level: 1
+    };
+    accountData.mining_level = miningLevel;
+
     return res.json({
       ok: true,
       server_time: new Date().toISOString(),
-      account: accountResult.data || {
-        telegram_id: telegramId,
-        balance: 0,
-        total_earned: 0,
-        mining_level: 1
-      },
+      account: accountData,
       mining: sessionResult.data || null,
       settings: {
-        mining_reward: miningReward,
+        mining_reward: currentMiningReward,
         mining_cycle_hours: miningHours,
         daily_checkin_reward: dailyReward,
         referral_reward: referralReward,
