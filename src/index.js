@@ -28,8 +28,8 @@ const cfg = {
   appUrl: process.env.APP_URL.replace(/\/$/, ''),
   targetChatId: process.env.TARGET_CHAT_ID || '@adseearn',
   targetChatUrl: process.env.TARGET_CHAT_URL || 'https://t.me/adseearn',
-  minimumWithdrawal: 200000,
-  joinReward: 50000,
+  minimumWithdrawal: 10000, // First approved withdrawal threshold: $0.01
+  joinReward: 20000, // 20 ANV for the Telegram group join task
   referralRate: 10,
   anvMinimumWithdrawal: 2000,
   anvIndicativeRate: 0.0005,
@@ -643,7 +643,7 @@ app.get('/api/special-tasks', requireMiniApp, async (req, res) => {
   try {
     const telegramId = Number(req.telegramUser.id);
     const [{ data: tasks, error: taskError }, { data: claims, error: claimError }] = await Promise.all([
-      supabase.from('anv_special_tasks').select('id,title,task_type,task_url,icon_url,reward_anv,created_at').eq('status', 'active').order('created_at', { ascending: false }).limit(200),
+      supabase.from('anv_special_tasks').select('id,title,task_type,task_url,reward_anv,created_at').eq('status', 'active').order('created_at', { ascending: false }).limit(200),
       supabase.from('anv_special_task_claims').select('task_id,claimed_at').eq('telegram_id', telegramId).order('claimed_at', { ascending: false })
     ]);
     if (taskError) throw taskError;
@@ -671,7 +671,7 @@ app.get('/api/special-tasks', requireMiniApp, async (req, res) => {
 
 app.get('/api/special-tasks/admin', requireMiniApp, requireAdmin, async (req, res) => {
   try {
-    const { data, error } = await supabase.from('anv_special_tasks').select('id,title,task_type,task_url,icon_url,reward_anv,created_at').order('created_at', { ascending: false }).limit(200);
+    const { data, error } = await supabase.from('anv_special_tasks').select('id,title,task_type,task_url,reward_anv,created_at').order('created_at', { ascending: false }).limit(200);
     if (error) throw error;
     res.set('Cache-Control', 'no-store');
     return res.json({ tasks: data || [] });
@@ -690,16 +690,13 @@ app.post('/api/special-tasks', requireMiniApp, requireAdmin, async (req, res) =>
     let parsedUrl;
     try { parsedUrl = new URL(rawUrl); } catch { parsedUrl = null; }
     if (title.length < 2 || title.length > 100) return res.status(400).json({ error: 'Task title must be 2–100 characters.' });
-    if (!['website', 'join_channel', 'join_group', 'react_post', 'bot_promo'].includes(taskType)) return res.status(400).json({ error: 'Invalid task type.' });
+    if (!['website', 'join_channel', 'join_group', 'react_post'].includes(taskType)) return res.status(400).json({ error: 'Invalid task type.' });
     if (!parsedUrl || !['http:', 'https:'].includes(parsedUrl.protocol)) return res.status(400).json({ error: 'Enter a valid HTTP or HTTPS task link.' });
-    const rawIconUrl = String(req.body?.icon_url || '').trim();
-    let parsedIconUrl = null;
-    if (taskType === 'bot_promo' && rawIconUrl) { try { parsedIconUrl = new URL(rawIconUrl); } catch { parsedIconUrl = null; } if (!parsedIconUrl || !['http:', 'https:'].includes(parsedIconUrl.protocol)) return res.status(400).json({ error: 'Enter a valid bot logo image URL.' }); }
     if (!Number.isSafeInteger(reward) || reward < 1 || reward > 1000000000) return res.status(400).json({ error: 'Reward must be a whole number between 1 and 1,000,000,000 ANV.' });
     const { data, error } = await supabase.from('anv_special_tasks').insert({
-      title, task_type: taskType, task_url: parsedUrl.href, chat_id: null, icon_url: parsedIconUrl?.href || null,
+      title, task_type: taskType, task_url: parsedUrl.href, chat_id: null,
       reward_anv: reward, created_by: Number(req.telegramUser.id), status: 'active'
-    }).select('id,title,task_type,task_url,icon_url,reward_anv,status').single();
+    }).select('id,title,task_type,task_url,reward_anv,status').single();
     if (error) throw error;
     return res.json({ ok: true, task: data });
   } catch (error) {
@@ -890,7 +887,7 @@ app.get('/api/config', async (req, res) => {
     return res.json({
       app_name: 'ANV Verse',
       coin_name: 'ANV Coin',
-      minimum_withdrawal: cfg.minimumWithdrawal,
+      minimum_withdrawal: 10000,
       join_reward: cfg.joinReward,
       group_url: cfg.targetChatUrl,
       bot_username: botUsername,
@@ -1572,6 +1569,32 @@ app.post('/api/tasks/join', requireMiniApp, async (req, res) => {
   }
 });
 
+// First USDT withdrawal stays at $0.01 until this user has an approved withdrawal.
+// Rejected requests do not change the user's first-withdrawal eligibility.
+async function getUserWithdrawalMinimum(telegramId) {
+  const { data, error } = await supabase
+    .from('withdrawals')
+    .select('id')
+    .eq('telegram_id', telegramId)
+    .eq('status', 'approved')
+    .limit(1);
+
+  if (error) throw error;
+  return data && data.length ? 500000 : 10000; // $0.50 after first approval; otherwise $0.01
+}
+
+// Authenticated UI helper: tells each user their current USDT withdrawal minimum.
+app.get('/api/withdrawal/minimum', requireMiniApp, async (req, res) => {
+  try {
+    const minimum = await getUserWithdrawalMinimum(req.telegramUser.id);
+    res.set('Cache-Control', 'no-store');
+    return res.json({ minimum_withdrawal: minimum });
+  } catch (error) {
+    console.error('Withdrawal minimum lookup error:', error);
+    return res.status(500).json({ error: 'Could not load withdrawal minimum.' });
+  }
+});
+
 // USDT withdrawal: reserve/deduct the requested balance immediately; approval must not deduct it again. Rejection refunds the reserved amount.
 app.post('/api/withdraw', requireMiniApp, async (req, res) => {
   try {
@@ -1584,12 +1607,11 @@ app.post('/api/withdraw', requireMiniApp, async (req, res) => {
 
     const details = String(req.body.details || '').trim();
 
-    if (
-      !Number.isSafeInteger(amount) ||
-      amount < cfg.minimumWithdrawal
-    ) {
+    const userMinimum = await getUserWithdrawalMinimum(req.telegramUser.id);
+
+    if (!Number.isSafeInteger(amount) || amount < userMinimum) {
       return res.status(400).json({
-        error: 'Minimum withdrawal is $0.20 USDT.'
+        error: `Your current minimum withdrawal is $${(userMinimum / 1000000).toFixed(2)} USDT.`
       });
     }
 
@@ -1610,7 +1632,7 @@ app.post('/api/withdraw', requireMiniApp, async (req, res) => {
       p_amount: amount,
       p_method: 'USDT (BNB Smart Chain BEP20)',
       p_details: details,
-      p_minimum: cfg.minimumWithdrawal
+      p_minimum: userMinimum
     });
 
     if (error) throw error;
@@ -1997,51 +2019,9 @@ bot.action(/^wd_(approve|reject)_([0-9a-f-]{36})$/i, async (ctx) => {
       );
     }
 
-    if (approve) {
-      // Build a copy-ready approval receipt for the Admin to share in the group.
-      const { data: withdrawal, error: withdrawalError } = await supabase
-        .from('withdrawals')
-        .select('id, telegram_id, amount, payment_method, payment_details')
-        .eq('id', id)
-        .maybeSingle();
-      if (withdrawalError) throw withdrawalError;
-      if (!withdrawal) throw new Error('Approved withdrawal details could not be loaded.');
-
-      const { data: user, error: userError } = await supabase
-        .from('users')
-        .select('telegram_id, username, first_name')
-        .eq('telegram_id', withdrawal.telegram_id)
-        .maybeSingle();
-      if (userError) throw userError;
-
-      const rawUserId = String(withdrawal.telegram_id || '');
-      const maskedUserId = rawUserId.length > 5
-        ? `${rawUserId.slice(0, 3)}•••${rawUserId.slice(-2)}`
-        : rawUserId;
-      const rawWallet = String(withdrawal.payment_details || '');
-      const maskedWallet = rawWallet.length > 16
-        ? `${rawWallet.slice(0, 8)}…${rawWallet.slice(-6)}`
-        : rawWallet;
-      const userName = user?.first_name || (user?.username ? `@${user.username}` : 'User');
-      const userLabel = user?.username && user?.first_name
-        ? `${userName} (@${user.username})`
-        : userName;
-      const receipt =
-        `✅ WITHDRAWAL APPROVED\n` +
-        `━━━━━━━━━━━━━━━━━━\n` +
-        `👤 User: ${userLabel}\n` +
-        `🆔 ID: ${maskedUserId}\n` +
-        `💵 Amount: $${(Number(withdrawal.amount || 0) / 1000000).toFixed(2)}\n` +
-        `🪙 Asset: USDT (BEP20)\n` +
-        `📬 Wallet: ${maskedWallet}\n` +
-        `🕒 Time: ${new Date().toUTCString()}\n` +
-        `━━━━━━━━━━━━━━━━━━\n` +
-        `🎮 Play and earn: @Adeearnbot`;
-
-      await ctx.editMessageText(receipt);
-    } else {
-      await ctx.editMessageText(`❌ WITHDRAWAL REJECTED\nID: ${id}\nThe reserved balance has been refunded.`);
-    }
+    await ctx.editMessageText(
+      `Withdrawal ${approve ? 'approved' : 'rejected and refunded'}.\nID: ${id}`
+    );
 
     await ctx.answerCbQuery('Done');
   } catch (error) {
