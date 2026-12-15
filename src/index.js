@@ -1093,8 +1093,10 @@ app.get('/api/anv/me', requireMiniApp, async (req, res) => {
     }
     const currentRankThreshold = miningLevel <= 1 ? 0 : miningLevel <= 6 ? (miningLevel - 1) * 1000 : 10000 * Math.pow(2, miningLevel - 7);
     const followingRankThreshold = miningLevel < 6 ? miningLevel * 1000 : 10000 * Math.pow(2, miningLevel - 6);
-    // Daily mining income increases by 10 ANV with every rank.
-    const currentMiningReward = miningLevel * 10;
+    // Bronze through Legendary add 10 ANV per rank; Mythic onward doubles daily income each rank.
+    const currentMiningReward = miningLevel <= 6
+      ? miningLevel * 10
+      : 60 * Math.pow(2, miningLevel - 6);
     const accountData = accountResult.data || {
       telegram_id: telegramId,
       balance: 0,
