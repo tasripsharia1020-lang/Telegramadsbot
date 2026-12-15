@@ -350,14 +350,11 @@ app.post('/api/monetag/session', requireMiniApp, async (req, res) => {
 
     const requestedPurpose = String(req.body?.purpose || 'reward');
 
-    const purpose = [
-      'start_mining',
-      'collect_mining'
-    ].includes(requestedPurpose)
+    const purpose = requestedPurpose === 'collect_mining'
       ? 'mining'
       : requestedPurpose;
 
-    if (!['reward', 'popup_reward', 'mining'].includes(purpose)) {
+    if (!['reward', 'popup_reward', 'mining', 'mining_start'].includes(purpose)) {
       return res.status(400).json({ error: 'Invalid ad purpose.' });
     }
 
@@ -407,6 +404,18 @@ app.post('/api/monetag/daily-open', requireMiniApp, async (req, res) => {
     }
 
     const telegramId = Number(req.telegramUser.id);
+
+    const { error: firstOpenError } = await supabase
+      .from('monetag_first_open_events')
+      .insert({ telegram_id: telegramId });
+
+    if (!firstOpenError) {
+      res.set('Cache-Control', 'no-store');
+      return res.json({ show: false, reason: 'first_open_skipped' });
+    }
+
+    if (firstOpenError.code !== '23505') throw firstOpenError;
+
     const adDate = new Date().toISOString().slice(0, 10);
 
     const { error } = await supabase
@@ -541,6 +550,29 @@ app.get('/api/monetag/postback', async (req, res) => {
       eventType !== 'impression'
     ) {
       return res.status(200).send('IGNORED_REWARDED_EVENT');
+    }
+
+    if (session.purpose === 'mining_start') {
+      if (eventType !== 'impression') {
+        return res.status(200).send('IGNORED_MINING_START_EVENT');
+      }
+
+      const { error: startAdError } = await supabase
+        .from('monetag_mining_start_events')
+        .insert({
+          ymid: String(ymid),
+          telegram_id: Number(session.telegram_id)
+        });
+
+      if (startAdError?.code === '23505') {
+        return res.status(200).send('DUPLICATE');
+      }
+      if (startAdError) {
+        console.error('Monetag mining-start verification insert error:', startAdError);
+        return res.sendStatus(500);
+      }
+
+      return res.status(200).send('OK_MINING_START_VERIFIED');
     }
 
     if (session.purpose === 'mining') {
@@ -1193,6 +1225,42 @@ app.post('/api/anv/swap', requireMiniApp, async (req, res) => {
 app.post('/api/anv/mining/start', requireMiniApp, async (req, res) => {
   try {
     const telegramId = Number(req.telegramUser.id);
+
+    const { data: verifiedAd, error: verifiedAdError } = await supabase
+      .from('monetag_mining_start_events')
+      .select('ymid')
+      .eq('telegram_id', telegramId)
+      .is('consumed_at', null)
+      .order('verified_at', { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (verifiedAdError) throw verifiedAdError;
+    if (!verifiedAd) {
+      return res.status(409).json({
+        ok: false,
+        reason: 'verified_ad_required',
+        error: 'Watch and complete the Monetag ad before starting mining.'
+      });
+    }
+
+    const { data: consumedAd, error: consumeAdError } = await supabase
+      .from('monetag_mining_start_events')
+      .update({ consumed_at: new Date().toISOString() })
+      .eq('ymid', verifiedAd.ymid)
+      .eq('telegram_id', telegramId)
+      .is('consumed_at', null)
+      .select('ymid')
+      .maybeSingle();
+
+    if (consumeAdError) throw consumeAdError;
+    if (!consumedAd) {
+      return res.status(409).json({
+        ok: false,
+        reason: 'verified_ad_required',
+        error: 'The verified ad was already used. Please watch the ad again.'
+      });
+    }
 
     await ensureAnvAccount(telegramId);
 
