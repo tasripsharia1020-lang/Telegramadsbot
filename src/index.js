@@ -2001,6 +2001,19 @@ bot.action(/^wd_(approve|reject)_([0-9a-f-]{36})$/i, async (ctx) => {
     const approve = ctx.match[1] === 'approve';
     const id = ctx.match[2];
 
+    // Read the original request details before processing it, so the
+    // approved admin message can retain the full payout receipt.
+    const { data: withdrawal, error: lookupError } = await supabase
+      .from('withdrawals')
+      .select('id, telegram_id, amount, payment_method, payment_details, created_at')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (lookupError) throw lookupError;
+    if (!withdrawal) {
+      return ctx.answerCbQuery('Withdrawal request not found.', { show_alert: true });
+    }
+
     const { data, error } = await supabase.rpc(
       'process_withdrawal_deduct_on_approval',
       {
@@ -2019,9 +2032,53 @@ bot.action(/^wd_(approve|reject)_([0-9a-f-]{36})$/i, async (ctx) => {
       );
     }
 
-    await ctx.editMessageText(
-      `Withdrawal ${approve ? 'approved' : 'rejected and refunded'}.\nID: ${id}`
-    );
+    if (approve) {
+      const telegramId = String(withdrawal.telegram_id || '');
+      let displayName = 'User';
+      try {
+        const chat = await bot.telegram.getChat(Number(telegramId));
+        displayName = [chat.first_name, chat.last_name].filter(Boolean).join(' ') ||
+          (chat.username ? `@${chat.username}` : 'User');
+      } catch (profileError) {
+        console.warn('Could not load withdrawal user profile:', profileError.message);
+      }
+
+      const maskedId = telegramId.length > 2
+        ? telegramId.replace(/\d(?=\d{2})/g, '•')
+        : telegramId;
+      const wallet = String(withdrawal.payment_details || '');
+      const maskedWallet = wallet.length > 16
+        ? `${wallet.slice(0, 8)}…${wallet.slice(-6)}`
+        : wallet;
+      const method = String(withdrawal.payment_method || 'USDT (BEP20)');
+      const asset = /usdt/i.test(method) || /bep.?20|bnb|smart chain/i.test(method)
+        ? 'USDT (BEP20)'
+        : method;
+      const amountUsdt = (Number(withdrawal.amount || 0) / 1000000).toFixed(2);
+      const approvedAt = new Date().toUTCString();
+
+      const approvedReceipt =
+        `✅ WITHDRAWAL APPROVED\n` +
+        `━━━━━━━━━━━━━━━━━━\n` +
+        `👤 User: ${displayName}\n` +
+        `🆔 ID: ${maskedId}\n` +
+        `💵 Amount: $${amountUsdt}\n` +
+        `🪙 Asset: ${asset}\n` +
+        `📬 Wallet: ${maskedWallet}\n` +
+        `🕒 Time: ${approvedAt}\n` +
+        `━━━━━━━━━━━━━━━━━━`;
+
+      await ctx.editMessageText(
+        approvedReceipt,
+        Markup.inlineKeyboard([[
+          Markup.button.url('🚀 OPEN ANV VERSE', 'https://t.me/Adeearnbot')
+        ]])
+      );
+    } else {
+      await ctx.editMessageText(
+        `❌ WITHDRAWAL REJECTED + REFUNDED\n━━━━━━━━━━━━━━━━━━\n🧾 ID: ${id}`
+      );
+    }
 
     await ctx.answerCbQuery('Done');
   } catch (error) {
