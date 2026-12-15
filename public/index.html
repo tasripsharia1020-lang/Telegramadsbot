@@ -396,7 +396,7 @@ button,input{font:inherit}button{cursor:pointer}
    <label class="muted" for="withdrawAmount">Amount (USDT)</label><input class="input" id="withdrawAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Minimum 0.01 USDT">
    <label class="muted" for="withdrawAddress">BEP20 wallet address</label><input class="input" id="withdrawAddress" autocomplete="off" spellcheck="false" placeholder="0x...">
    <button class="action wallet-submit" type="button" onclick="withdrawUSDT()">SUBMIT USDT WITHDRAWAL</button>
-   <div class="wallet-modal-foot">Submit your first withdrawal request. Withdrawals are usually processed within 1 hour.</div>
+   <div class="wallet-modal-foot">Withdrawals are usually processed within 1–24 hours.</div>
   </div>
  </div>
 </section>
@@ -465,7 +465,7 @@ button,input{font:inherit}button{cursor:pointer}
 
 <script>
 const API='https://telegramadsbot-0oan.onrender.com',tg=window.Telegram?.WebApp,initData=tg?.initData||'',headers={'Content-Type':'application/json','X-Telegram-Init-Data':initData};
-let account=null,mining=null,settings={},legacyUser=null,miningTicker=null,joinOpened=false,adStatus=null,popupAdSession=null,popupSessionPromise=null,withdrawSubmitting=false;
+let account=null,mining=null,settings={},legacyUser=null,miningTicker=null,joinOpened=false,adStatus=null,popupAdSession=null,popupSessionPromise=null,withdrawSubmitting=false,miningSubmitting=false;
 if(tg){tg.ready();tg.expand()}
 function toast(m){const e=document.getElementById('toast');e.textContent=m;e.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.display='none',3000)}
 function showWithdrawSuccess(){document.getElementById('withdrawSuccessBackdrop')?.classList.add('show')}
@@ -535,7 +535,8 @@ async function consumeVerifiedMiningAd(purpose,path){
  throw new Error(lastError?.message||'Monetag verification is still pending. No mining action was taken. Please refresh and try again.');
 }
 async function miningAction(){
- const b=document.getElementById('miningButton');if(b.disabled)return;
+ const b=document.getElementById('miningButton');if(miningSubmitting||b.disabled)return;
+ miningSubmitting=true;
  const collecting=!!mining;
  if(collecting&&Date.now()<new Date(mining.ends_at).getTime())return toast('Mining cycle is not finished yet.');
  const path=collecting?'/api/anv/mining/collect':'/api/anv/mining/start';
@@ -560,7 +561,7 @@ async function miningAction(){
   }
   await loadAll();
  }catch(e){toast(e.message||'Mining action could not be completed.');await loadAll()}
- finally{updateMiningUI();loadAdStatus()}
+ finally{miningSubmitting=false;updateMiningUI();loadAdStatus()}
 }
 async function loadDailyStatus(){try{const r=await api('/api/anv/daily/status');const claimed=!!(r.claimed||r.claimed_today||r.completed);const b=document.getElementById('dailyButton'),label=document.getElementById('dailyRewardLabel');if(label)label.textContent='+'+fmt(claimed?(r.reward||0):(r.next_reward||2))+' ANV';const card=document.querySelector('#tasks .task[data-category="daily"] .taskbody p');if(card)card.textContent='Day '+Number(r.next_day||1)+' of 7 · Check in daily for increasing rewards';if(b){if(claimed){b.textContent='✓ CLAIMED';b.disabled=true;b.classList.add('green')}else{b.textContent='CLAIM DAY '+Number(r.next_day||1);b.disabled=false;b.classList.remove('green')}}}catch(e){console.warn('Daily status unavailable',e)}}
 async function claimDaily(){const b=document.getElementById('dailyButton');if(b)b.disabled=true;try{const r=await api('/api/anv/daily/claim',{method:'POST',body:'{}'});toast('Day '+Number(r.streak_day||1)+' reward: '+fmt(r.reward)+' ANV');if(b){b.textContent='✓ CLAIMED';b.classList.add('green')}await loadAll();await loadDailyStatus()}catch(e){if(/already claimed/i.test(e.message)){if(b){b.textContent='✓ CLAIMED';b.classList.add('green')}}else if(b)b.disabled=false;toast(e.message)}}
@@ -710,7 +711,7 @@ async function maybeShowDailyOpenAd(){
  }catch(e){console.warn('Daily Monetag app-open ad unavailable:',e)}
 }
 function openWalletModal(which){const id=which==='swap'?'swapWalletModal':which==='withdraw'?'withdrawWalletModal':null;if(!id)return;document.getElementById(id)?.classList.add('show');document.getElementById('swapModalBalance').textContent=fmt(account?.balance||0)+' ANV';document.getElementById('withdrawModalBalance').textContent=money(legacyUser?.balance);document.body.style.overflow='hidden';if(which==='swap')previewAnvSwap();if(which==='withdraw')updateWithdrawalMinimum()}
-async function updateWithdrawalMinimum(){const input=document.getElementById('withdrawAmount'),foot=document.querySelector('#withdrawWalletModal .wallet-modal-foot'),button=document.querySelector('#withdrawWalletModal .wallet-submit');if(!input)return;input.disabled=true;input.readOnly=true;input.value='';input.removeAttribute('max');input.placeholder='Checking minimum…';if(button){button.disabled=true;button.textContent='PLEASE WAIT...'}if(foot)foot.textContent='Checking your withdrawal minimum…';try{const r=await api('/api/withdrawal/minimum');const micros=Number(r.minimum_withdrawal);if(!Number.isFinite(micros)||micros<=0)throw new Error('Invalid withdrawal minimum');const min=micros/1000000;input.min=min.toFixed(2);input.disabled=false;if(min<=0.01){input.value='0.01';input.max='0.01';input.readOnly=true;input.placeholder='0.01 USDT';if(button)button.textContent='SUBMIT USDT WITHDRAWAL';if(foot)foot.textContent='Submit your first withdrawal request. Withdrawals are usually processed within 1 hour.'}else{input.removeAttribute('max');input.readOnly=false;input.value='';input.placeholder='Minimum '+min.toFixed(2)+' USDT';if(button)button.textContent='SUBMIT USDT WITHDRAWAL';if(foot)foot.textContent='Withdrawals are usually processed within 1–24 hours.'}}catch(e){input.disabled=true;input.value='';input.removeAttribute('max');input.placeholder='Unable to load minimum';if(button)button.textContent='TRY AGAIN';if(foot)foot.textContent='Could not load your withdrawal minimum. Close and reopen this section to try again.';console.warn('Withdrawal minimum could not be loaded:',e)}finally{if(button)button.disabled=input.disabled}}
+async function updateWithdrawalMinimum(){const input=document.getElementById('withdrawAmount'),foot=document.querySelector('#withdrawWalletModal .wallet-modal-foot'),button=document.querySelector('#withdrawWalletModal .wallet-submit'),title=document.getElementById('withdrawModalTitle');if(!input)return;input.disabled=true;input.readOnly=true;input.value='';input.removeAttribute('max');input.placeholder='Checking minimum…';if(button){button.disabled=true;button.textContent='PLEASE WAIT...'}if(foot)foot.textContent='Checking your withdrawal minimum…';try{const r=await api('/api/withdrawal/minimum');const micros=Number(r.minimum_withdrawal);if(!Number.isFinite(micros)||micros<=0)throw new Error('Invalid withdrawal minimum');const min=micros/1000000;input.min=min.toFixed(2);input.disabled=false;if(min<=0.01){if(title)title.textContent='TEST WITHDRAWAL';input.value='0.01';input.max='0.01';input.readOnly=true;input.placeholder='0.01 USDT';if(button)button.textContent='SUBMIT USDT WITHDRAWAL'}else{if(title)title.textContent='USDT WITHDRAWAL';input.removeAttribute('max');input.readOnly=false;input.value='';input.placeholder='Minimum '+min.toFixed(2)+' USDT';if(button)button.textContent='SUBMIT USDT WITHDRAWAL'}if(foot)foot.textContent='Withdrawals are usually processed within 1–24 hours.'}catch(e){if(title)title.textContent='USDT WITHDRAWAL';input.disabled=true;input.value='';input.removeAttribute('max');input.placeholder='Unable to load minimum';if(button)button.textContent='TRY AGAIN';if(foot)foot.textContent='Could not load your withdrawal minimum. Close and reopen this section to try again.';console.warn('Withdrawal minimum could not be loaded:',e)}finally{if(button)button.disabled=input.disabled}}
 function closeWalletModal(which){const id=which==='swap'?'swapWalletModal':which==='withdraw'?'withdrawWalletModal':null;if(!id)return;document.getElementById(id)?.classList.remove('show');if(!document.querySelector('.wallet-modal-backdrop.show')&&!document.getElementById('sponsorCreatePanel')?.classList.contains('active'))document.body.style.overflow=''}
 function previewAnvSwap(){const amount=Number(document.getElementById('swapAnvAmount')?.value||0);const estimate=document.getElementById('swapUsdtEstimate');if(estimate)estimate.textContent='$'+(Number.isSafeInteger(amount)&&amount>0?(amount*0.0005).toFixed(6):'0.000000')+' USDT'}
 async function submitAnvSwap(){const input=document.getElementById('swapAnvAmount'),button=document.getElementById('swapAnvButton'),amount=Number(input.value);if(!Number.isSafeInteger(amount)||amount<=0)return toast('Enter a whole-number ANV amount.');if(amount>Number(account?.balance||0))return toast('Your ANV balance is not enough.');button.disabled=true;button.textContent='PROCESSING...';try{const r=await api('/api/anv/swap',{method:'POST',body:JSON.stringify({amount})});toast('Swap successful: '+fmt(r.anv_debited)+' ANV → '+money(r.usdt_credited)+' USDT');input.value='';previewAnvSwap();closeWalletModal('swap');await loadAll();await loadWithdrawals()}catch(e){toast(e.message||'Swap failed.')}finally{button.disabled=false;button.textContent='SWAP ANV TO USDT'}}
@@ -727,7 +728,7 @@ async function withdrawUSDT(){
   let minimum=0.01;
   try{const req=await api('/api/withdrawal/minimum');minimum=Number(req.minimum_withdrawal||10000)/1000000}catch(e){await anvConfirm(e.message||'Could not verify the current withdrawal minimum. Please try again.',{title:'PLEASE TRY AGAIN',icon:'⚠️',confirmText:'OK',cancelText:'CLOSE'});return}
   const amount=Number(amountInput.value);
-  if(!amountInput.value.trim()||!Number.isFinite(amount)||(minimum<=0.01?Math.abs(amount-0.01)>1e-9:amount+1e-9<minimum)){const firstTest=minimum<=0.01;await anvConfirm(firstTest?'Your first test withdrawal must be exactly $0.01 USDT.':'The minimum withdrawal amount for your account is $'+minimum.toFixed(2)+' USDT. Please enter $'+minimum.toFixed(2)+' or more.',{title:firstTest?'TEST WITHDRAWAL FIXED AT $0.01':'MINIMUM WITHDRAWAL: $'+minimum.toFixed(2),icon:'💵',confirmText:'OK',cancelText:'CLOSE'});amountInput.focus();return}
+  if(!amountInput.value.trim()||!Number.isFinite(amount)||(minimum<=0.01?Math.abs(amount-0.01)>1e-9:amount+1e-9<minimum)){const firstTest=minimum<=0.01;await anvConfirm(firstTest?'Your first test withdrawal must be exactly $0.01 USDT.':'The minimum withdrawal amount for your account is $'+minimum.toFixed(2)+' USDT. Please enter $'+minimum.toFixed(2)+' or more.',{title:'MINIMUM WITHDRAWAL: $'+minimum.toFixed(2),icon:'💵',confirmText:'OK',cancelText:'CLOSE'});amountInput.focus();return}
   // Only valid submissions need the pending-status network check.
   if(button)button.textContent='CHECKING REQUEST...';
   const pendingCheck=await api('/api/withdrawal/pending');
