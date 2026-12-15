@@ -2102,8 +2102,6 @@ bot.action(/^wd_(approve|reject)_([0-9a-f-]{36})$/i, async (ctx) => {
         ? 'USDT (BEP20)'
         : method;
       const amountUsdt = (Number(withdrawal.amount || 0) / 1000000).toFixed(2);
-      const approvedAt = new Date().toUTCString();
-
       const approvedReceipt =
         `✅ WITHDRAWAL APPROVED\n` +
         `━━━━━━━━━━━━━━━━━━\n` +
@@ -2112,15 +2110,12 @@ bot.action(/^wd_(approve|reject)_([0-9a-f-]{36})$/i, async (ctx) => {
         `💵 Amount: $${amountUsdt}\n` +
         `🪙 Asset: ${asset}\n` +
         `📬 Wallet: ${maskedWallet}\n` +
-        `🕒 Time: ${approvedAt}\n` +
-        `━━━━━━━━━━━━━━━━━━`;
+        `━━━━━━━━━━━━━━━━━━\n` +
+        `🚀 Open ANV Verse: https://t.me/Adeearnbot`;
 
-      await ctx.editMessageText(
-        approvedReceipt,
-        Markup.inlineKeyboard([[
-          Markup.button.url('🚀 OPEN ANV VERSE', 'https://t.me/Adeearnbot')
-        ]])
-      );
+      // Keep the bot link as normal message text so it can be selected/copied,
+      // instead of rendering it as a URL button that users may forward/share.
+      await ctx.editMessageText(approvedReceipt);
     } else {
       await ctx.editMessageText(
         `❌ WITHDRAWAL REJECTED + REFUNDED\n━━━━━━━━━━━━━━━━━━\n🧾 ID: ${id}`
