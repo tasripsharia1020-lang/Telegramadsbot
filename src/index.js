@@ -348,8 +348,10 @@ app.post('/api/monetag/session', requireMiniApp, async (req, res) => {
       });
     }
 
-    const requestedPurpose = String(req.body?.purpose || 'reward');
+    const requestedPurpose = String(req.body?.purpose || 'reward').trim();
 
+    // Keep mining-start sessions distinct: Monetag postbacks must verify the
+    // impression in monetag_mining_start_events before the start RPC can run.
     const purpose = requestedPurpose === 'collect_mining'
       ? 'mining'
       : requestedPurpose;
@@ -387,7 +389,8 @@ app.post('/api/monetag/session', requireMiniApp, async (req, res) => {
       message: error?.message,
       code: error?.code,
       details: error?.details,
-      hint: error?.hint
+      hint: error?.hint,
+      requested_purpose: String(req.body?.purpose || 'reward')
     });
 
     return res.status(500).json({
