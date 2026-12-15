@@ -41,7 +41,7 @@ const cfg = {
 const monetag = {
   zoneId: process.env.MONETAG_ZONE_ID || '12354877',
   secret: process.env.MONETAG_POSTBACK_SECRET || '',
-  reward: 10,
+  reward: 5,
   dailyLimit: 5,
   enabled: process.env.MONETAG_ENABLED === 'true'
 };
@@ -408,30 +408,29 @@ app.post('/api/monetag/daily-open', requireMiniApp, async (req, res) => {
 
     const telegramId = Number(req.telegramUser.id);
     const adDate = new Date().toISOString().slice(0, 10);
-    res.set('Cache-Control', 'no-store');
 
-    // Reserve a lifetime first-open ad for this Telegram user.
-    const { error: firstOpenError } = await supabase
-      .from('monetag_first_open_events')
-      .insert({ telegram_id: telegramId });
-
-    if (!firstOpenError) {
-      return res.json({ show: true, first_open: true, reward: 0 });
-    }
-
-    if (firstOpenError.code !== '23505') throw firstOpenError;
-
-    // Returning users keep the existing one-no-reward-ad-per-UTC-day rule.
     const { error } = await supabase
       .from('monetag_daily_open_events')
-      .insert({ telegram_id: telegramId, ad_date: adDate });
+      .insert({
+        telegram_id: telegramId,
+        ad_date: adDate
+      });
 
     if (error?.code === '23505') {
-      return res.json({ show: false, reason: 'already_shown' });
+      return res.json({
+        show: false,
+        reason: 'already_shown'
+      });
     }
+
     if (error) throw error;
 
-    return res.json({ show: true, first_open: false, reward: 0 });
+    res.set('Cache-Control', 'no-store');
+
+    return res.json({
+      show: true,
+      reward: 0
+    });
   } catch (error) {
     console.error('Daily Monetag ad reservation error:', error);
 
@@ -877,7 +876,6 @@ app.get('/api/config', async (req, res) => {
       dailyReward,
       referralReward
     ] = await Promise.all([
-      getAnvSetting('mining_reward', 0),
       getAnvSetting('mining_cycle_hours', 24),
       getAnvSetting('daily_checkin_reward', 0),
       getAnvSetting('referral_reward', 0)
@@ -1054,7 +1052,6 @@ app.get('/api/anv/me', requireMiniApp, async (req, res) => {
     const [
       accountResult,
       sessionResult,
-      miningReward,
       miningHours,
       dailyReward,
       referralReward
@@ -1074,7 +1071,6 @@ app.get('/api/anv/me', requireMiniApp, async (req, res) => {
         .limit(1)
         .maybeSingle(),
 
-      getAnvSetting('mining_reward', 0),
       getAnvSetting('mining_cycle_hours', 24),
       getAnvSetting('daily_checkin_reward', 0),
       getAnvSetting('referral_reward', 0)
@@ -1086,18 +1082,24 @@ app.get('/api/anv/me', requireMiniApp, async (req, res) => {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.set('Pragma', 'no-cache');
 
+    const currentBalance = Math.max(0, Number(accountResult.data?.balance || 0));
+    const miningLevel = Math.min(6, Math.floor(currentBalance / 1000) + 1);
+    const currentMiningReward = miningLevel * 10;
+    const accountData = accountResult.data || {
+      telegram_id: telegramId,
+      balance: 0,
+      total_earned: 0,
+      mining_level: 1
+    };
+    accountData.mining_level = miningLevel;
+
     return res.json({
       ok: true,
       server_time: new Date().toISOString(),
-      account: accountResult.data || {
-        telegram_id: telegramId,
-        balance: 0,
-        total_earned: 0,
-        mining_level: 1
-      },
+      account: accountData,
       mining: sessionResult.data || null,
       settings: {
-        mining_reward: miningReward,
+        mining_reward: currentMiningReward,
         mining_cycle_hours: miningHours,
         daily_checkin_reward: dailyReward,
         referral_reward: referralReward,
@@ -1644,11 +1646,14 @@ app.post('/api/withdraw', requireMiniApp, async (req, res) => {
 
     const userMinimum = await getUserWithdrawalMinimum(req.telegramUser.id);
 
-    // First test withdrawal defaults to $0.01 in the UI, but users may request
-    // $0.01 or more. After approval, the normal $0.50 minimum applies.
-    if (!Number.isSafeInteger(amount) || amount < userMinimum) {
+    // First withdrawal minimum is $0.01; users may request a higher amount.
+    // After the first approval, the minimum becomes $0.50.
+    // First withdrawal is fixed at exactly $0.01; after first approval, minimum is $0.50 and amount is editable.
+    if (!Number.isSafeInteger(amount) || (userMinimum === 10000 ? amount !== 10000 : amount < userMinimum)) {
       return res.status(400).json({
-        error: `Your current minimum withdrawal is $${(userMinimum / 1000000).toFixed(2)} USDT.`
+        error: userMinimum === 10000
+          ? 'Your first test withdrawal must be exactly $0.01 USDT.'
+          : `Your current minimum withdrawal is $${(userMinimum / 1000000).toFixed(2)} USDT.`
       });
     }
 
@@ -1705,10 +1710,19 @@ app.post('/api/withdraw', requireMiniApp, async (req, res) => {
       await bot.telegram.sendMessage(
         cfg.adminId,
         adminMessage,
-        Markup.inlineKeyboard([[
-          Markup.button.callback('✅ Approve', `wd_approve_${data.id}`),
-          Markup.button.callback('❌ Reject + Refund', `wd_reject_${data.id}`)
-        ]])
+        {
+          // Telegram's native Copy Text button copies the complete BEP20 address.
+          // Existing Approve / Reject actions are kept unchanged.
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: '📋 COPY WALLET ADDRESS', copy_text: { text: details } }],
+              [
+                { text: '✅ Approve', callback_data: `wd_approve_${data.id}` },
+                { text: '❌ Reject + Refund', callback_data: `wd_reject_${data.id}` }
+              ]
+            ]
+          }
+        }
       );
 
       adminNotified = true;
@@ -2092,8 +2106,6 @@ bot.action(/^wd_(approve|reject)_([0-9a-f-]{36})$/i, async (ctx) => {
         ? 'USDT (BEP20)'
         : method;
       const amountUsdt = (Number(withdrawal.amount || 0) / 1000000).toFixed(2);
-      const approvedAt = new Date().toUTCString();
-
       const approvedReceipt =
         `✅ WITHDRAWAL APPROVED\n` +
         `━━━━━━━━━━━━━━━━━━\n` +
@@ -2102,15 +2114,12 @@ bot.action(/^wd_(approve|reject)_([0-9a-f-]{36})$/i, async (ctx) => {
         `💵 Amount: $${amountUsdt}\n` +
         `🪙 Asset: ${asset}\n` +
         `📬 Wallet: ${maskedWallet}\n` +
-        `🕒 Time: ${approvedAt}\n` +
-        `━━━━━━━━━━━━━━━━━━`;
+        `━━━━━━━━━━━━━━━━━━\n` +
+        `🚀 Open ANV Verse: https://t.me/Adeearnbot`;
 
-      await ctx.editMessageText(
-        approvedReceipt,
-        Markup.inlineKeyboard([[
-          Markup.button.url('🚀 OPEN ANV VERSE', 'https://t.me/Adeearnbot')
-        ]])
-      );
+      // Keep the bot link as normal message text so it can be selected/copied,
+      // instead of rendering it as a URL button that users may forward/share.
+      await ctx.editMessageText(approvedReceipt);
     } else {
       await ctx.editMessageText(
         `❌ WITHDRAWAL REJECTED + REFUNDED\n━━━━━━━━━━━━━━━━━━\n🧾 ID: ${id}`
