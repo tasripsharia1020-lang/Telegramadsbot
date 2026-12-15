@@ -1643,9 +1643,13 @@ app.post('/api/withdraw', requireMiniApp, async (req, res) => {
 
     const userMinimum = await getUserWithdrawalMinimum(req.telegramUser.id);
 
-    if (!Number.isSafeInteger(amount) || amount < userMinimum) {
+    // Before the first approved withdrawal, the test withdrawal is fixed at exactly $0.01.
+    // After the first approval, users may withdraw any amount from $0.50 upward.
+    if (!Number.isSafeInteger(amount) || (userMinimum === 10000 ? amount !== 10000 : amount < userMinimum)) {
       return res.status(400).json({
-        error: `Your current minimum withdrawal is $${(userMinimum / 1000000).toFixed(2)} USDT.`
+        error: userMinimum === 10000
+          ? 'Your first test withdrawal is fixed at exactly $0.01 USDT.'
+          : `Your current minimum withdrawal is $${(userMinimum / 1000000).toFixed(2)} USDT.`
       });
     }
 
