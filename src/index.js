@@ -1583,6 +1583,32 @@ async function getUserWithdrawalMinimum(telegramId) {
   return data && data.length ? 500000 : 10000; // $0.50 after first approval; otherwise $0.01
 }
 
+// Return the user's current pending USDT withdrawal, if any.
+async function getPendingUserWithdrawal(telegramId) {
+  const { data, error } = await supabase
+    .from('withdrawals')
+    .select('id, amount, status, created_at')
+    .eq('telegram_id', telegramId)
+    .eq('status', 'pending')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) throw error;
+  return data || null;
+}
+
+app.get('/api/withdrawal/pending', requireMiniApp, async (req, res) => {
+  try {
+    const pending = await getPendingUserWithdrawal(req.telegramUser.id);
+    res.set('Cache-Control', 'no-store');
+    return res.json({ pending: Boolean(pending), withdrawal: pending });
+  } catch (error) {
+    console.error('Pending withdrawal lookup error:', error);
+    return res.status(500).json({ error: 'Could not check pending withdrawal.' });
+  }
+});
+
 // Authenticated UI helper: tells each user their current USDT withdrawal minimum.
 app.get('/api/withdrawal/minimum', requireMiniApp, async (req, res) => {
   try {
@@ -1598,6 +1624,14 @@ app.get('/api/withdrawal/minimum', requireMiniApp, async (req, res) => {
 // USDT withdrawal: reserve/deduct the requested balance immediately; approval must not deduct it again. Rejection refunds the reserved amount.
 app.post('/api/withdraw', requireMiniApp, async (req, res) => {
   try {
+    // Server-side guard: do not accept another request while one is pending.
+    const existingPending = await getPendingUserWithdrawal(req.telegramUser.id);
+    if (existingPending) {
+      return res.status(409).json({
+        error: 'You already have a withdrawal request pending. Please wait until Admin approves or rejects it.'
+      });
+    }
+
     const amount = Number(req.body.amount);
 
     const method = String(req.body.method || '')
@@ -1640,7 +1674,7 @@ app.post('/api/withdraw', requireMiniApp, async (req, res) => {
     if (!data || !data.ok) {
       const messages = {
         invalid: 'Invalid withdrawal details.',
-        pending: 'You already have a pending withdrawal.',
+        pending: 'You already have a withdrawal request pending. Please wait until Admin approves or rejects it.',
         balance: 'Insufficient balance.'
       };
 
