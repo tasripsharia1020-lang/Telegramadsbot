@@ -1083,7 +1083,17 @@ app.get('/api/anv/me', requireMiniApp, async (req, res) => {
     res.set('Pragma', 'no-cache');
 
     const currentBalance = Math.max(0, Number(accountResult.data?.balance || 0));
-    const miningLevel = Math.min(6, Math.floor(currentBalance / 1000) + 1);
+    // First six ranks unlock every 1,000 ANV; after Legendary, each next rank requires double the previous threshold.
+    let miningLevel = Math.min(6, Math.floor(currentBalance / 1000) + 1);
+    let nextRankThreshold = 10000;
+    while (currentBalance >= nextRankThreshold && miningLevel < 1000) {
+      miningLevel += 1;
+      if (nextRankThreshold > currentBalance / 2) break;
+      nextRankThreshold *= 2;
+    }
+    const currentRankThreshold = miningLevel <= 1 ? 0 : miningLevel <= 6 ? (miningLevel - 1) * 1000 : 10000 * Math.pow(2, miningLevel - 7);
+    const followingRankThreshold = miningLevel < 6 ? miningLevel * 1000 : 10000 * Math.pow(2, miningLevel - 6);
+    // Daily mining income increases by 10 ANV with every rank.
     const currentMiningReward = miningLevel * 10;
     const accountData = accountResult.data || {
       telegram_id: telegramId,
@@ -1101,6 +1111,8 @@ app.get('/api/anv/me', requireMiniApp, async (req, res) => {
       settings: {
         mining_reward: currentMiningReward,
         mining_cycle_hours: miningHours,
+        rank_current_threshold: currentRankThreshold,
+        rank_next_threshold: followingRankThreshold,
         daily_checkin_reward: dailyReward,
         referral_reward: referralReward,
         withdraw_enabled: true,
