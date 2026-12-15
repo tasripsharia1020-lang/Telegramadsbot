@@ -354,7 +354,7 @@ button,input{font:inherit}button{cursor:pointer}
 </section>
 
 <section class="page" id="mining">
- <div class="section-title">⛏ ANV Coin Mining</div><div class="hero center"><div class="eyebrow">24-HOUR MINING CYCLE</div><div class="coin">ANV</div><div class="balance" id="miningReward">10 ANV</div><div class="coinlabel">Daily mining income · per 24 hours</div><div class="timer" id="miningTimer">READY</div><div class="progress-track"><div class="progress-fill" id="miningProgress"></div></div><div class="mining-stats"><span id="miningProgressLabel">0% complete</span><span>24 hours</span></div><div class="muted" id="miningMessage">Start your mining session to begin.</div><div style="margin-top:20px"><button class="action" id="miningButton" onclick="miningAction()">START MINING</button></div></div>
+ <div class="section-title">⛏ ANV Coin Mining</div><div class="hero center"><div class="eyebrow">24-HOUR MINING</div><div class="coin">ANV</div><div class="balance" id="miningReward">10 ANV</div><div class="coinlabel">Daily mining income · per 24 hours</div><div class="timer" id="miningTimer">READY</div><div class="progress-track"><div class="progress-fill" id="miningProgress"></div></div><div class="mining-stats"><span id="miningProgressLabel">0% complete</span><span>24 hours</span></div><div class="muted" id="miningMessage">Start your mining session to begin.</div><div style="margin-top:20px"><button class="action" id="miningButton" onclick="miningAction()">START MINING</button></div></div>
  <div class="rank-progress-card"><div class="rank-progress-top"><div><div class="rank-progress-kicker">YOUR CURRENT MINING RANK</div><div class="rank-progress-current rank-glow" id="miningCurrentRank">Bronze</div></div><div class="rank-income"><small>DAILY MINING INCOME</small><b id="rankDailyIncome">10 ANV</b></div></div><div class="rank-bar"><div class="rank-bar-fill" id="rankProgressFill"></div></div><div class="rank-progress-foot"><span id="rankProgressBalance">0 / 1,000 ANV</span><span id="rankProgressPercent">0%</span></div><div class="rank-next-line" id="rankNextLine">Next Rank: Silver · 1,000 ANV</div></div>
  <div class="rank-ladder"><div class="rank-ladder-title">✦ MINING RANK LEVELS & DAILY INCOME</div><div id="rankTierList"><div class="muted">Loading rank levels...</div></div><div class="rank-next-line">Bronze through Legendary increase daily mining income by 10 ANV per rank. From Mythic onward, each rank doubles the previous rank’s daily mining reward. Rank upgrades take effect in your next mining session.</div></div>
 </section>
@@ -517,7 +517,7 @@ async function createAndShowRewardedAd(purpose,placement=purpose){
  // Mining ads are separate from the 5-per-day +10 ANV rewarded-ad quota.
  if(purpose==='reward'&&(!adStatus?.enabled||Number(adStatus.remaining||0)<=0))
   throw new Error('Today’s rewarded-ad limit has been reached or ads are unavailable.');
- if(purpose==='mining'&&!adStatus?.mining_ads_enabled&&!adStatus?.popup_task_enabled)
+ if((purpose==='mining'||purpose==='mining_start')&&!adStatus?.mining_ads_enabled&&!adStatus?.popup_task_enabled)
   throw new Error('Mining ads are currently unavailable. Please try again later.');
  if(typeof window.show_12354877!=='function')throw new Error('Monetag ad is not ready. Please try again shortly.');
  const session=await api('/api/monetag/session',{method:'POST',body:JSON.stringify({purpose})});
@@ -551,8 +551,10 @@ async function miningAction(){
    toast('Collected '+fmt(r.reward)+' ANV!');
    mining=null;
   }else{
-   // Starting a 24-hour mining cycle does not require an ad.
-   r=await api(path,{method:'POST',body:'{}'});
+   // A verified Monetag ad is required before a new mining cycle can start.
+   await createAndShowRewardedAd('mining_start','start_mining');
+   b.textContent='VERIFYING MONETAG...';
+   r=await consumeVerifiedMiningAd('start_mining',path);
    mining=r.mining;
    toast('Mining started!');
   }
