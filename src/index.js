@@ -1706,10 +1706,19 @@ app.post('/api/withdraw', requireMiniApp, async (req, res) => {
       await bot.telegram.sendMessage(
         cfg.adminId,
         adminMessage,
-        Markup.inlineKeyboard([[
-          Markup.button.callback('✅ Approve', `wd_approve_${data.id}`),
-          Markup.button.callback('❌ Reject + Refund', `wd_reject_${data.id}`)
-        ]])
+        {
+          // Telegram's native Copy Text button copies the complete BEP20 address.
+          // Existing Approve / Reject actions are kept unchanged.
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: '📋 COPY WALLET ADDRESS', copy_text: { text: details } }],
+              [
+                { text: '✅ Approve', callback_data: `wd_approve_${data.id}` },
+                { text: '❌ Reject + Refund', callback_data: `wd_reject_${data.id}` }
+              ]
+            ]
+          }
+        }
       );
 
       adminNotified = true;
