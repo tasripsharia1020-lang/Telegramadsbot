@@ -217,13 +217,13 @@ button,input{font:inherit}button{cursor:pointer}
 .anv-modal-backdrop{position:fixed;inset:0;z-index:10003;display:none;align-items:center;justify-content:center;padding:24px;background:#020716c9;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
 .anv-modal-backdrop.show{display:flex;animation:anvFade .18s ease-out}
 #sponsorCreatePanel{position:relative}.sponsor-confirm-backdrop{position:absolute;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:14px;border-radius:18px;background:linear-gradient(135deg,#020716ed,#071a3bed);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}.sponsor-confirm-backdrop.show{display:flex;animation:anvFade .2s ease-out}.sponsor-confirm-card{width:100%;max-width:370px;max-height:100%;overflow:auto;position:relative;padding:20px 16px 16px;border:1.5px solid #36eaff;border-radius:23px;background:radial-gradient(ellipse at 8% 0%,#174b9b 0,transparent 48%),radial-gradient(ellipse at 100% 100%,#4b1d86 0,transparent 48%),linear-gradient(145deg,#071b43,#080d2d 62%,#190b43);box-shadow:0 0 0 1px #9c4cff55,0 0 25px #087dff99,0 0 45px #a42cff66,inset 0 0 22px #087dff22;color:#f4fbff}.sponsor-confirm-card:before{content:"";position:absolute;left:20px;right:20px;top:0;height:2px;background:linear-gradient(90deg,#20e8ff,#087dff,#b54bff);box-shadow:0 0 14px #20e8ff}.sponsor-confirm-icon{width:58px;height:58px;margin:0 auto 12px;display:grid;place-items:center;border-radius:19px;font-size:28px;background:linear-gradient(145deg,#10dfff,#1458e8 58%,#983cff);border:1px solid #a2f7ff;box-shadow:0 0 20px #087dff99,inset 0 1px 5px #fff8}.sponsor-confirm-kicker{text-align:center;color:#61eaff;font-size:9px;font-weight:1000;letter-spacing:2px;margin-bottom:5px}.sponsor-confirm-title{text-align:center;font-size:18px;font-weight:1000;letter-spacing:.4px;color:#fff;text-shadow:0 0 13px #168cff99;margin:0 0 14px}.sponsor-confirm-details{display:grid;gap:7px;padding:12px;border:1px solid #3287d8;border-radius:15px;background:linear-gradient(145deg,#06152feF,#0b1740f2);color:#d8edff;font-size:12px;line-height:1.5;overflow-wrap:anywhere;box-shadow:inset 0 0 14px #087dff18}.sponsor-confirm-row{display:flex;justify-content:space-between;gap:10px;padding-bottom:6px;border-bottom:1px solid #24518a66}.sponsor-confirm-row:last-child{border:0;padding:3px 0 0}.sponsor-confirm-row span{color:#9ebfe7}.sponsor-confirm-row strong{color:#f2fbff;text-align:right;overflow-wrap:anywhere}.sponsor-confirm-row.total{padding:9px 10px;border:1px solid #a44dff77;border-radius:10px;background:linear-gradient(90deg,#0b3974,#32165c);}.sponsor-confirm-row.total strong{color:#67f3ff;font-size:14px;text-shadow:0 0 9px #20dfff66}.sponsor-confirm-note{text-align:center;color:#a9c6e9;font-size:10px;line-height:1.5;margin:10px 2px 0}.sponsor-confirm-actions{display:flex;gap:10px;margin-top:16px}.sponsor-confirm-actions button{flex:1;min-height:45px;border-radius:14px;font-size:12px;font-weight:1000;letter-spacing:.3px;border:1px solid #398bd0;color:#dff7ff;background:linear-gradient(145deg,#102f5d,#101b40);box-shadow:0 4px 12px #0004}.sponsor-confirm-actions .confirm-yes{border-color:#8af4ff;background:linear-gradient(105deg,#087dff,#08c9ed 55%,#853dff);color:white;box-shadow:0 0 17px #087dff77}.sponsor-confirm-actions .confirm-cancel{border-color:#a17bd0;background:linear-gradient(110deg,#29204e,#142b55)}
-.anv-modal{width:min(100%,390px);position:relative;overflow:hidden;border:1.5px solid #26dfff;border-radius:23px;padding:23px 20px 18px;background:radial-gradient(ellipse at 0 0,#123e83 0,transparent 55%),linear-gradient(145deg,#071b43,#080d2d 62%,#190b43);box-shadow:0 0 0 1px #8a43ff66,0 0 25px #087dff88,0 0 42px #a42cff44,inset 0 0 25px #087dff20;color:#f4fbff}
+.anv-modal{width:min(100%,340px);max-height:calc(100dvh - 36px);overflow:auto;position:relative;border:1.5px solid #26dfff;border-radius:20px;padding:18px 16px 15px;background:radial-gradient(ellipse at 0 0,#123e83 0,transparent 55%),linear-gradient(145deg,#071b43,#080d2d 62%,#190b43);box-shadow:0 0 0 1px #8a43ff66,0 0 25px #087dff88,0 0 42px #a42cff44,inset 0 0 25px #087dff20;color:#f4fbff}
 .anv-modal:before{content:"";position:absolute;left:18px;right:18px;top:0;height:2px;background:linear-gradient(90deg,#20e8ff,#087dff,#b54bff);box-shadow:0 0 14px #20e8ff}
-.anv-modal-icon{width:58px;height:58px;margin:0 auto 13px;border-radius:19px;display:grid;place-items:center;font-size:28px;background:linear-gradient(145deg,#0bcfff,#1458e8 58%,#8c35ff);border:1px solid #8af4ff;box-shadow:0 0 18px #087dff88,inset 0 1px 5px #fff8}
-.anv-modal-title{text-align:center;font-size:19px;font-weight:1000;letter-spacing:.4px;color:#fff;text-shadow:0 0 12px #168cff88}
-.anv-modal-message{text-align:center;color:#c9ddf8;font-size:14px;line-height:1.6;margin:12px 2px 20px;overflow-wrap:anywhere}
+.anv-modal-icon{width:48px;height:48px;margin:0 auto 10px;border-radius:16px;display:grid;place-items:center;font-size:24px;background:linear-gradient(145deg,#0bcfff,#1458e8 58%,#8c35ff);border:1px solid #8af4ff;box-shadow:0 0 18px #087dff88,inset 0 1px 5px #fff8}
+.anv-modal-title{text-align:center;font-size:16px;font-weight:1000;letter-spacing:.4px;color:#fff;text-shadow:0 0 12px #168cff88}
+.anv-modal-message{text-align:center;color:#c9ddf8;font-size:12px;line-height:1.5;margin:9px 2px 14px;overflow-wrap:anywhere}
 .anv-modal-actions{display:flex;gap:10px}
-.anv-modal-actions button{flex:1;min-height:45px;border-radius:14px;font-weight:900;border:1px solid #278fff;color:#d9f5ff;background:linear-gradient(145deg,#0b2858,#071a3a)}
+.anv-modal-actions button{flex:1;min-height:40px;border-radius:14px;font-weight:900;border:1px solid #278fff;color:#d9f5ff;background:linear-gradient(145deg,#0b2858,#071a3a)}
 .anv-modal-actions button.primary{border-color:#75edff;color:white;background:linear-gradient(105deg,#087dff,#08c9ed 55%,#853dff);box-shadow:0 0 16px #087dff66}
 @keyframes anvFade{from{opacity:0}to{opacity:1}}
 
@@ -231,13 +231,13 @@ button,input{font:inherit}button{cursor:pointer}
 /* Premium withdrawal success popup */
 .withdraw-success-backdrop{position:fixed;inset:0;z-index:10001;display:none;align-items:center;justify-content:center;padding:22px;background:rgba(1,6,24,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .withdraw-success-backdrop.show{display:flex;animation:anvFade .2s ease-out}
-.withdraw-success-card{width:min(100%,360px);position:relative;overflow:hidden;text-align:center;padding:27px 22px 21px;border:1.5px solid #27e6ff;border-right-color:#a34cff;border-radius:27px;background:radial-gradient(circle at 50% 0%,#124f9b 0,transparent 48%),linear-gradient(150deg,#092451,#061432 60%,#180b43);box-shadow:0 0 0 1px #8e43ff55,0 0 28px #078dff99,0 0 50px #9c31ff55,inset 0 0 25px #078dff22;color:#f7fcff;animation:withdrawPop .32s cubic-bezier(.2,.9,.25,1.2)}
+.withdraw-success-card{width:min(100%,320px);max-height:calc(100dvh - 36px);overflow:auto;position:relative;text-align:center;padding:19px 17px 15px;border:1.5px solid #27e6ff;border-right-color:#a34cff;border-radius:27px;background:radial-gradient(circle at 50% 0%,#124f9b 0,transparent 48%),linear-gradient(150deg,#092451,#061432 60%,#180b43);box-shadow:0 0 0 1px #8e43ff55,0 0 28px #078dff99,0 0 50px #9c31ff55,inset 0 0 25px #078dff22;color:#f7fcff;animation:withdrawPop .32s cubic-bezier(.2,.9,.25,1.2)}
 .withdraw-success-card:before{content:"";position:absolute;top:0;left:12%;width:76%;height:2px;background:linear-gradient(90deg,transparent,#20e8ff,#a42cff,transparent);box-shadow:0 0 15px #20e8ff}
-.withdraw-success-icon{width:76px;height:76px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;font-size:37px;font-weight:900;color:#fff;background:linear-gradient(145deg,#13eaff 0%,#087dff 48%,#7d36ff 100%);border:2px solid #a3f8ff;box-shadow:0 0 0 7px #0b9dff20,0 0 24px #08cfff,0 0 38px #812cff88,inset 0 1px 7px #ffffff88;text-shadow:0 2px 8px #003b8c}
-.withdraw-success-kicker{font-size:10px;font-weight:950;letter-spacing:2.4px;color:#71edff;margin-bottom:8px}
-.withdraw-success-title{font-size:22px;line-height:1.2;font-weight:1000;letter-spacing:.1px;color:#fff;text-shadow:0 0 14px #168cff99}
-.withdraw-success-text{font-size:13px;line-height:1.65;color:#c9dcf8;margin:12px 0 20px}
-.withdraw-success-ok{width:100%;min-height:48px;border:1px solid #a1f6ff;border-radius:16px;color:white;font-size:14px;font-weight:1000;letter-spacing:.6px;background:linear-gradient(100deg,#087dff,#08cfee 55%,#8b35ff);box-shadow:0 0 17px #078dff88,inset 0 1px 5px #ffffff66}
+.withdraw-success-icon{width:58px;height:58px;margin:0 auto 11px;border-radius:50%;display:grid;place-items:center;font-size:29px;font-weight:900;color:#fff;background:linear-gradient(145deg,#13eaff 0%,#087dff 48%,#7d36ff 100%);border:2px solid #a3f8ff;box-shadow:0 0 0 7px #0b9dff20,0 0 24px #08cfff,0 0 38px #812cff88,inset 0 1px 7px #ffffff88;text-shadow:0 2px 8px #003b8c}
+.withdraw-success-kicker{font-size:9px;font-weight:950;letter-spacing:2.4px;color:#71edff;margin-bottom:8px}
+.withdraw-success-title{font-size:18px;line-height:1.2;font-weight:1000;letter-spacing:.1px;color:#fff;text-shadow:0 0 14px #168cff99}
+.withdraw-success-text{font-size:12px;line-height:1.5;color:#c9dcf8;margin:9px 0 14px}
+.withdraw-success-ok{width:100%;min-height:42px;border:1px solid #a1f6ff;border-radius:16px;color:white;font-size:14px;font-weight:1000;letter-spacing:.6px;background:linear-gradient(100deg,#087dff,#08cfee 55%,#8b35ff);box-shadow:0 0 17px #078dff88,inset 0 1px 5px #ffffff66}
 @keyframes withdrawPop{from{opacity:0;transform:translateY(15px) scale(.88)}to{opacity:1;transform:translateY(0) scale(1)}}
 
 
@@ -450,7 +450,7 @@ button,input{font:inherit}button{cursor:pointer}
   <div class="withdraw-success-icon">💸</div>
   <div class="withdraw-success-kicker">ANV VERSE · WALLET</div>
   <div class="withdraw-success-title" id="withdrawSuccessTitle">WITHDRAWAL SUCCESSFUL!</div>
-  <div class="withdraw-success-text">Your withdrawal request has been successfully submitted and sent for admin review. You’ll be notified when it is processed.</div>
+  <div class="withdraw-success-text">Your withdrawal request has been successfully submitted. You’ll be notified when it is processed.</div>
   <button type="button" class="withdraw-success-ok" onclick="closeWithdrawSuccess()">GOT IT</button>
  </div>
 </div>
@@ -702,14 +702,7 @@ async function withdrawUSDT(){
  const amountInput=document.getElementById('withdrawAmount'),addressInput=document.getElementById('withdrawAddress'),button=document.querySelector('#withdrawWalletModal .wallet-submit');
  if(button){button.disabled=true;button.textContent='CHECKING...'}
  try{
-  // Check pending status first so users do not need to re-enter address or amount.
-  const pendingCheck=await api('/api/withdrawal/pending');
-  if(pendingCheck.pending){
-   const pendingAmount=Number(pendingCheck.withdrawal?.amount||0)/1000000;
-   const amountText=pendingAmount>0?' ($'+pendingAmount.toFixed(2)+' USDT)':'';
-   await anvConfirm('You already have a withdrawal request'+amountText+' waiting for Admin approval. You can submit another request only after the current one is approved or rejected.',{title:'WITHDRAWAL ALREADY PENDING',icon:'⏳',confirmText:'OK',cancelText:'CLOSE'});
-   return;
-  }
+  // Show local validation popups immediately; do not wait for the server first.
   const address=addressInput.value.trim();
   if(!address){await anvConfirm('Please enter your USDT BEP20 wallet address before submitting the withdrawal request.',{title:'WALLET ADDRESS REQUIRED',icon:'📬',confirmText:'OK',cancelText:'CLOSE'});addressInput.focus();return}
   if(!/^0x[a-fA-F0-9]{40}$/.test(address)){await anvConfirm('Enter a valid 42-character BNB Smart Chain (BEP20) wallet address starting with 0x.',{title:'INVALID BEP20 ADDRESS',icon:'⚠️',confirmText:'OK',cancelText:'CLOSE'});addressInput.focus();return}
@@ -717,6 +710,15 @@ async function withdrawUSDT(){
   try{const req=await api('/api/withdrawal/minimum');minimum=Number(req.minimum_withdrawal||10000)/1000000}catch(e){await anvConfirm(e.message||'Could not verify the current withdrawal minimum. Please try again.',{title:'PLEASE TRY AGAIN',icon:'⚠️',confirmText:'OK',cancelText:'CLOSE'});return}
   const amount=Number(amountInput.value);
   if(!amountInput.value.trim()||!Number.isFinite(amount)||amount+1e-9<minimum){await anvConfirm('The minimum withdrawal amount for your account is $'+minimum.toFixed(2)+' USDT. Please enter $'+minimum.toFixed(2)+' or more.',{title:'MINIMUM WITHDRAWAL: $'+minimum.toFixed(2),icon:'💵',confirmText:'OK',cancelText:'CLOSE'});amountInput.focus();return}
+  // Only valid submissions need the pending-status network check.
+  if(button)button.textContent='CHECKING REQUEST...';
+  const pendingCheck=await api('/api/withdrawal/pending');
+  if(pendingCheck.pending){
+   const pendingAmount=Number(pendingCheck.withdrawal?.amount||0)/1000000;
+   const amountText=pendingAmount>0?' ($'+pendingAmount.toFixed(2)+' USDT)':'';
+   await anvConfirm('You already have a withdrawal request'+amountText+' waiting for approval. You can submit another request only after it is approved or rejected.',{title:'WITHDRAWAL ALREADY PENDING',icon:'⏳',confirmText:'OK',cancelText:'CLOSE'});
+   return;
+  }
   if(button)button.textContent='SUBMITTING...';
   await api('/api/withdraw',{method:'POST',body:JSON.stringify({amount:Math.round(amount*1000000),method:'USDT (BNB Smart Chain BEP20)',details:address})});
   amountInput.value='';addressInput.value='';closeWalletModal('withdraw');showWithdrawSuccess();
