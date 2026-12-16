@@ -317,7 +317,7 @@ button,input{font:inherit}button{cursor:pointer}
  <div id="specialTaskList"><div class="sponsor-empty">Loading tasks...</div></div>
  <div class="group-title"><span>Social Tasks</span></div>
  <div class="task" data-category="social"><div class="row"><div class="taskicon">✈️</div><div class="taskbody"><h3>Join Telegram Community</h3><p>Join our official Telegram channel and verify membership</p></div><div class="taskright"><div class="reward">+20 ANV</div><button class="action" id="joinButton" onclick="joinGroup()">START</button></div></div></div>
- <div class="task" data-category="ads"><div class="row"><div class="taskicon" style="background:linear-gradient(145deg,#45209b,#17194d);border-color:#9b7bff">▶️</div><div class="taskbody"><h3>Watch Rewarded Ad</h3><p>Complete a rewarded video and earn ANV · Max 5 verified rewarded ads/day</p></div><div class="taskright"><div class="reward">+10 ANV</div><button class="action" id="watchAdButton" onclick="watchRewardedAd()" disabled>CHECKING...</button></div></div></div>
+ <div class="task" data-category="ads"><div class="row"><div class="taskicon" style="background:linear-gradient(145deg,#45209b,#17194d);border-color:#9b7bff">▶️</div><div class="taskbody"><h3>Watch Rewarded Ad</h3><p>Complete a rewarded video and earn ANV · Max 5 verified rewarded ads/day</p></div><div class="taskright"><div class="reward">+5 ANV</div><button class="action" id="watchAdButton" onclick="watchRewardedAd()" disabled>CHECKING...</button></div></div></div>
  <div class="task" data-category="ads"><div class="row"><div class="taskicon" style="background:linear-gradient(145deg,#7a31e8,#1745a8 58%,#087dff);border-color:#bca2ff">🖱️</div><div class="taskbody"><h3>CLICK ADS</h3><p>Open a sponsored ad offer and earn +5 ANV after the ad event is verified.</p></div><div class="taskright"><div class="reward">+5 ANV</div><button class="action secondary" id="popupAdButton" onclick="watchPopupAd()" disabled>CHECKING...</button></div></div></div>
  <div class="task" data-category="social"><div class="row"><div class="taskicon" style="background:linear-gradient(145deg,#60400a,#34204b);border-color:#ffcf47">⭐</div><div class="taskbody"><h3>Invite Friends</h3><p>Invite friends and earn when they become eligible</p></div><div class="taskright"><div class="reward">+10 ANV</div><button class="action" onclick="showPage('referral')">INVITE</button></div></div></div>
 
@@ -514,7 +514,7 @@ function updateMiningUI(){const t=document.getElementById('miningTimer'),b=docum
 const wait=(ms)=>new Promise(resolve=>setTimeout(resolve,ms));
 async function createAndShowRewardedAd(purpose,placement=purpose){
  if(!adStatus)await loadAdStatus();
- // Mining ads are separate from the 5-per-day +10 ANV rewarded-ad quota.
+ // Mining ads are separate from the 5-per-day +5 ANV rewarded-ad quota.
  if(purpose==='reward'&&(!adStatus?.enabled||Number(adStatus.remaining||0)<=0))
   throw new Error('Today’s rewarded-ad limit has been reached or ads are unavailable.');
  if((purpose==='mining'||purpose==='mining_start')&&!adStatus?.mining_ads_enabled&&!adStatus?.popup_task_enabled)
@@ -653,7 +653,7 @@ async function watchRewardedAd(){
    if(Number(status.reward_ads_watched??0)>before){verified=true;break}
    if(Number(status.remaining||0)<=0)break;
   }
-  if(verified){toast('Verified! +10 ANV credited.');await loadAll()}
+  if(verified){toast('Verified! +5 ANV credited.');await loadAll()}
   else{toast('Monetag server verification is still pending. No unverified ANV was added.');await loadAdStatus()}
  }catch(e){toast(e.message||'Ad could not be completed.');await loadAdStatus()}
  finally{await loadAdStatus()}
