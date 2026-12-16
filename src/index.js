@@ -399,28 +399,61 @@ app.post('/api/monetag/session', requireMiniApp, async (req, res) => {
   }
 });
 
-// One no-reward app-open ad reservation per Telegram user per UTC day.
+// One no-reward app-open ad reservation per Telegram user per Bangladesh calendar day.
+// Users registered before this rollout are treated as existing users and are NOT
+// subjected to the one-time first-open skip. Only users registered after rollout
+// skip their first-ever app open; their second open that day can show an ad.
+const MONETAG_DAILY_OPEN_ROLLOUT_AT = '2026-12-16T00:25:14Z';
+
 app.post('/api/monetag/daily-open', requireMiniApp, async (req, res) => {
   try {
+    res.set('Cache-Control', 'no-store');
+
     if (!monetag.enabled) {
       return res.json({ show: false, reason: 'disabled' });
     }
 
     const telegramId = Number(req.telegramUser.id);
 
-    const { error: firstOpenError } = await supabase
-      .from('monetag_first_open_events')
-      .insert({ telegram_id: telegramId });
+    // Use Bangladesh local date so the daily slot resets at Bangladesh midnight.
+    const dhakaDateParts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dhaka',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(new Date());
+    const dhakaDate = Object.fromEntries(dhakaDateParts.map(part => [part.type, part.value]));
+    const adDate = `${dhakaDate.year}-${dhakaDate.month}-${dhakaDate.day}`;
 
-    if (!firstOpenError) {
-      res.set('Cache-Control', 'no-store');
-      return res.json({ show: false, reason: 'first_open_skipped' });
+    // Check the account creation date to distinguish legacy users from users
+    // who joined after this daily-open rule was introduced.
+    const { data: account, error: accountError } = await supabase
+      .from('users')
+      .select('created_at')
+      .eq('telegram_id', telegramId)
+      .maybeSingle();
+
+    if (accountError) throw accountError;
+
+    const isNewUserAfterRollout = Boolean(
+      account?.created_at &&
+      new Date(account.created_at).getTime() >= new Date(MONETAG_DAILY_OPEN_ROLLOUT_AT).getTime()
+    );
+
+    if (isNewUserAfterRollout) {
+      const { error: firstOpenError } = await supabase
+        .from('monetag_first_open_events')
+        .insert({ telegram_id: telegramId });
+
+      if (!firstOpenError) {
+        return res.json({ show: false, reason: 'first_open_skipped' });
+      }
+
+      if (firstOpenError.code !== '23505') throw firstOpenError;
     }
 
-    if (firstOpenError.code !== '23505') throw firstOpenError;
-
-    const adDate = new Date().toISOString().slice(0, 10);
-
+    // Existing users go straight to the daily slot. New users reach this point
+    // after their one-time first-open skip (or on all later app opens).
     const { error } = await supabase
       .from('monetag_daily_open_events')
       .insert({
@@ -429,15 +462,10 @@ app.post('/api/monetag/daily-open', requireMiniApp, async (req, res) => {
       });
 
     if (error?.code === '23505') {
-      return res.json({
-        show: false,
-        reason: 'already_shown'
-      });
+      return res.json({ show: false, reason: 'already_shown' });
     }
 
     if (error) throw error;
-
-    res.set('Cache-Control', 'no-store');
 
     return res.json({
       show: true,
