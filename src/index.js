@@ -29,7 +29,7 @@ const cfg = {
   targetChatId: process.env.TARGET_CHAT_ID || '@adseearn',
   targetChatUrl: process.env.TARGET_CHAT_URL || 'https://t.me/adseearn',
   minimumWithdrawal: 10000, // First approved withdrawal threshold: $0.01
-  joinReward: 20000, // 20 ANV for the Telegram group join task
+  joinReward: 10000, // 10 ANV for the Telegram community join task
   referralRate: 10,
   anvMinimumWithdrawal: 2000,
   anvIndicativeRate: 0.0005,
