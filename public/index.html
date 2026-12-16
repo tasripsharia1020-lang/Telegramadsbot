@@ -122,9 +122,10 @@ button,input{font:inherit}button{cursor:pointer}
 
 
 /* ===== Final mobile layout refinements ===== */
-#home{min-height:calc(100dvh - 178px);display:flex;flex-direction:column}
-#home .home-overview{flex:1 1 auto;grid-auto-rows:minmax(68px,1fr)}
-#home .home-quick{margin-top:auto}
+/* Keep Quick Access directly below Invite Friends; do not stretch the overview to fill the screen. */
+#home{min-height:0;display:block}
+#home .home-overview{flex:none;grid-auto-rows:auto}
+#home .home-quick{margin-top:0}
 #home .home-quick .action{min-height:42px}
 @media(max-height:820px){
  #home{min-height:calc(100dvh - 160px)}
