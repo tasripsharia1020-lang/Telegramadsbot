@@ -63,6 +63,17 @@ const supabase = createClient(
 );
 
 const bot = new Telegraf(cfg.botToken);
+
+// Restore Telegram chat Menu Button (Web App).
+bot.telegram.setChatMenuButton({
+  menuButton: {
+    type: 'web_app',
+    text: 'Open ANV Verse',
+    web_app: { url: cfg.appUrl }
+  }
+}).catch((error) => {
+  console.error('Telegram Menu Button setup failed:', error);
+});
 const app = express();
 let botUsername = '';
 
