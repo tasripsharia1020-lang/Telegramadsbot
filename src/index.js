@@ -29,7 +29,7 @@ const cfg = {
   targetChatId: process.env.TARGET_CHAT_ID || '@adseearn',
   targetChatUrl: process.env.TARGET_CHAT_URL || 'https://t.me/adseearn',
   minimumWithdrawal: 10000, // First approved withdrawal threshold: $0.01
-  joinReward: 10000, // 10 ANV for the Telegram group join task
+  joinReward: 20000, // 20 ANV for the Telegram group join task
   referralRate: 10,
   anvMinimumWithdrawal: 2000,
   anvIndicativeRate: 0.0005,
@@ -939,6 +939,7 @@ app.get('/api/config', async (req, res) => {
       dailyReward,
       referralReward
     ] = await Promise.all([
+      getAnvSetting('mining_reward', 10),
       getAnvSetting('mining_cycle_hours', 24),
       getAnvSetting('daily_checkin_reward', 0),
       getAnvSetting('referral_reward', 0)
