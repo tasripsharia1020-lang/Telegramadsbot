@@ -324,9 +324,9 @@ button,input{font:inherit}button{cursor:pointer}
 <section class="page active" id="home">
  <div class="hero"><div class="eyebrow center">YOUR ANV COIN BALANCE</div><div class="coin">ANV</div><div class="balance" id="homeBalance">0 ANV</div><div class="coinlabel">ANV COIN</div><div class="herofoot"><div class="metric"><small>TOTAL EARNED</small><b id="totalEarned">0 ANV</b></div><div class="metric"><small>MINING RANK</small><b id="level">Bronze</b></div><div class="metric"><small>REFERRALS</small><b id="refCount">0</b></div></div></div>
  <div class="section-title">Your Overview</div><div class="grid home-overview">
-  <div class="card"><div class="ico">⛏️</div><small>Mining Reward / 24h</small><strong id="homeMiningReward">10 ANV</strong></div><div class="card"><div class="ico">🎁</div><small>Daily Check-in</small><strong id="homeDailyReward">2 ANV</strong></div><div class="card"><div class="ico">👥</div><small>Referral Reward</small><strong id="homeReferralReward">10 ANV</strong></div><div class="card"><div class="ico">⚡</div><small>Mining Status</small><strong id="homeMiningStatus">Ready</strong></div>
+  <div class="card"><div class="ico">⛏️</div><small>Mining Reward / 24h</small><strong id="homeMiningReward">10 ANV</strong></div><div class="card"><div class="ico">🎁</div><small>Daily Check-in</small><strong id="homeDailyReward">2 ANV</strong></div><div class="card"><div class="ico">👥</div><small>Referral Reward</small><strong id="homeReferralReward">30 ANV</strong></div><div class="card"><div class="ico">⚡</div><small>Mining Status</small><strong id="homeMiningStatus">Ready</strong></div>
  </div>
- <div class="task-banner home-invite" onclick="showPage('referral')" role="button" tabindex="0"><div class="banner-icon">🎁</div><div><div class="banner-title">Invite Friends</div><div class="banner-sub">Earn 10 ANV for every successful invite</div></div><div style="margin-left:auto;font-size:27px;color:#fff">❯</div></div>
+ <div class="task-banner home-invite" onclick="showPage('referral')" role="button" tabindex="0"><div class="banner-icon">🎁</div><div><div class="banner-title">Invite Friends</div><div class="banner-sub">Earn 30 ANV for every successful invite</div></div><div style="margin-left:auto;font-size:27px;color:#fff">❯</div></div>
  <div class="section-title">Quick Access</div><div class="grid home-quick"><button class="action" onclick="showPage('tasks')">🎁 Tasks & Rewards</button><button class="action secondary" onclick="showPage('mining')">⛏️ ANV Mining</button></div>
 </section>
 
@@ -339,7 +339,7 @@ button,input{font:inherit}button{cursor:pointer}
  <div class="group-title"><span>Social Tasks</span></div>
  <div class="task" data-category="social"><div class="row"><div class="taskicon">✈️</div><div class="taskbody"><h3>Join Telegram Community</h3><p>Join our official Telegram channel and verify membership</p></div><div class="taskright"><div class="reward">+20 ANV</div><button class="action" id="joinButton" onclick="joinGroup()">START</button></div></div></div>
  <div class="task" data-category="ads"><div class="row"><div class="taskicon" style="background:linear-gradient(145deg,#45209b,#17194d);border-color:#9b7bff">▶️</div><div class="taskbody"><h3>Watch Rewarded Ad</h3><p>Complete a rewarded video and earn ANV · Max 5 verified rewarded ads/day</p></div><div class="taskright"><div class="reward">+5 ANV</div><button class="action" id="watchAdButton" onclick="watchRewardedAd()" disabled>CHECKING...</button></div></div></div>
- <div class="task" data-category="social"><div class="row"><div class="taskicon" style="background:linear-gradient(145deg,#60400a,#34204b);border-color:#ffcf47">⭐</div><div class="taskbody"><h3>Invite Friends</h3><p>Invite friends and earn when they become eligible</p></div><div class="taskright"><div class="reward">+10 ANV</div><button class="action" onclick="showPage('referral')">INVITE</button></div></div></div>
+ <div class="task" data-category="social"><div class="row"><div class="taskicon" style="background:linear-gradient(145deg,#60400a,#34204b);border-color:#ffcf47">⭐</div><div class="taskbody"><h3>Invite Friends</h3><p>Invite friends and earn when they become eligible</p></div><div class="taskright"><div class="reward">+30 ANV</div><button class="action" onclick="showPage('referral')">INVITE</button></div></div></div>
 
  <div class="special-admin" id="specialAdminPanel">
   <h3>⚙️ PRIVATE TASK MANAGER</h3>
@@ -422,10 +422,10 @@ button,input{font:inherit}button{cursor:pointer}
 </section>
 
 <section class="page" id="referral">
- <div class="task-banner"><div class="banner-icon">🎁</div><div><div class="banner-title">Invite Friends</div><div class="banner-sub">Get 10 ANV per successful invite</div></div></div>
+ <div class="task-banner"><div class="banner-icon">🎁</div><div><div class="banner-title">Invite Friends</div><div class="banner-sub">Get 30 ANV per successful invite</div></div></div>
  <div class="section-title">Your Referral Link</div><div class="card"><input class="input" id="refLink" readonly placeholder="Loading referral link..."><button class="action" style="width:100%" onclick="copyReferral()">COPY INVITE LINK</button><button class="action secondary" style="width:100%;margin-top:8px" onclick="shareReferral()">SHARE WITH FRIENDS</button></div>
  <div class="grid" style="margin-top:12px"><div class="card"><small>Total Referrals</small><strong id="refTotal">0</strong></div><div class="card"><small>Referral Reward</small><strong id="refEarned">0 ANV</strong></div></div>
- <div class="card" style="margin-top:12px;border-color:#ffdc42;box-shadow:0 0 14px #ffdc4244"><div style="text-align:center;font-size:17px;font-weight:1000;color:#ffdf62;text-shadow:0 0 10px #ffbd2c66">🎉 INVITE A FRIEND · GET 10 ANV 🎉</div><div class="muted" style="text-align:center;margin-top:6px">Referral rewards are credited once by the server after your friend becomes eligible.</div></div><div class="section-title">Referral List</div><div class="card" id="refList">No referrals yet.</div>
+ <div class="card" style="margin-top:12px;border-color:#ffdc42;box-shadow:0 0 14px #ffdc4244"><div style="text-align:center;font-size:17px;font-weight:1000;color:#ffdf62;text-shadow:0 0 10px #ffbd2c66">🎉 INVITE A FRIEND · GET 30 ANV 🎉</div><div class="muted" style="text-align:center;margin-top:6px">Referral rewards are credited once by the server after your friend becomes eligible.</div></div><div class="section-title">Referral List</div><div class="card" id="refList">No referrals yet.</div>
 </section>
 
 <section class="page" id="profile">
@@ -610,7 +610,7 @@ async function loadReferrals(){
   document.getElementById('refEarned').textContent=fmt(earned)+' ANV';
   link.value=r.referral_link||await buildFallbackReferralLink()||'Referral link unavailable';
   const referrals=Array.isArray(r.referrals)?r.referrals:[];
-  const rewardPerReferral=Number(r.reward_per_referral||10);
+  const rewardPerReferral=Number(r.reward_per_referral||30);
   if(!referrals.length)list.textContent='No referrals yet. Invite friends to grow your network.';
   else list.innerHTML=referrals.map(u=>`<div class="listitem row" style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div style="min-width:0;flex:1"><b>${escapeHTML(u.first_name||u.username||'Telegram user')}</b><div class="muted">Joined ${escapeHTML(safeDate(u.joined_at))}</div></div><div style="flex-shrink:0;padding:7px 10px;border:1px solid #36e6b477;border-radius:12px;background:linear-gradient(135deg,#063d3b,#102c54);color:#75ffd5;font-size:13px;font-weight:1000;white-space:nowrap;text-shadow:0 0 8px #28e5b966">+${fmt(rewardPerReferral)} ANV</div></div>`).join('');
  }catch(e){
