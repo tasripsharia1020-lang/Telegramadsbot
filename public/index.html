@@ -339,7 +339,6 @@ button,input{font:inherit}button{cursor:pointer}
  <div class="group-title"><span>Social Tasks</span></div>
  <div class="task" data-category="social"><div class="row"><div class="taskicon">✈️</div><div class="taskbody"><h3>Join Telegram Community</h3><p>Join our official Telegram channel and verify membership</p></div><div class="taskright"><div class="reward">+20 ANV</div><button class="action" id="joinButton" onclick="joinGroup()">START</button></div></div></div>
  <div class="task" data-category="ads"><div class="row"><div class="taskicon" style="background:linear-gradient(145deg,#45209b,#17194d);border-color:#9b7bff">▶️</div><div class="taskbody"><h3>Watch Rewarded Ad</h3><p>Complete a rewarded video and earn ANV · Max 5 verified rewarded ads/day</p></div><div class="taskright"><div class="reward">+5 ANV</div><button class="action" id="watchAdButton" onclick="watchRewardedAd()" disabled>CHECKING...</button></div></div></div>
- <div class="task" data-category="ads"><div class="row"><div class="taskicon" style="background:linear-gradient(145deg,#7a31e8,#1745a8 58%,#087dff);border-color:#bca2ff">🖱️</div><div class="taskbody"><h3>CLICK ADS</h3><p>Open a sponsored ad offer and earn +5 ANV after the ad event is verified.</p></div><div class="taskright"><div class="reward">+5 ANV</div><button class="action secondary" id="popupAdButton" onclick="watchPopupAd()" disabled>CHECKING...</button></div></div></div>
  <div class="task" data-category="social"><div class="row"><div class="taskicon" style="background:linear-gradient(145deg,#60400a,#34204b);border-color:#ffcf47">⭐</div><div class="taskbody"><h3>Invite Friends</h3><p>Invite friends and earn when they become eligible</p></div><div class="taskright"><div class="reward">+10 ANV</div><button class="action" onclick="showPage('referral')">INVITE</button></div></div></div>
 
  <div class="special-admin" id="specialAdminPanel">
@@ -486,7 +485,7 @@ button,input{font:inherit}button{cursor:pointer}
 
 <script>
 const API='https://telegramadsbot-0oan.onrender.com',tg=window.Telegram?.WebApp,initData=tg?.initData||'',headers={'Content-Type':'application/json','X-Telegram-Init-Data':initData};
-let account=null,mining=null,settings={},legacyUser=null,miningTicker=null,joinOpened=false,adStatus=null,popupAdSession=null,popupSessionPromise=null,withdrawSubmitting=false,miningSubmitting=false;
+let account=null,mining=null,settings={},legacyUser=null,miningTicker=null,joinOpened=false,adStatus=null,withdrawSubmitting=false,miningSubmitting=false;
 if(tg){tg.ready();tg.expand()}
 function toast(m){const e=document.getElementById('toast');e.textContent=m;e.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.display='none',3000)}
 function showWithdrawSuccess(){document.getElementById('withdrawSuccessBackdrop')?.classList.add('show')}
@@ -540,7 +539,7 @@ async function createAndShowRewardedAd(purpose,placement=purpose){
  // Mining ads are separate from the 5-per-day +5 ANV rewarded-ad quota.
  if(purpose==='reward'&&(!adStatus?.enabled||Number(adStatus.remaining||0)<=0))
   throw new Error('Today’s rewarded-ad limit has been reached or ads are unavailable.');
- if((purpose==='mining'||purpose==='mining_start')&&!adStatus?.mining_ads_enabled&&!adStatus?.popup_task_enabled)
+ if((purpose==='mining'||purpose==='mining_start')&&!adStatus?.mining_ads_enabled)
   throw new Error('Mining ads are currently unavailable. Please try again later.');
  if(typeof window.show_12354877!=='function')throw new Error('Monetag ad is not ready. Please try again shortly.');
  const session=await api('/api/monetag/session',{method:'POST',body:JSON.stringify({purpose})});
@@ -624,42 +623,15 @@ async function loadReferrals(){
 async function copyReferral(){const v=document.getElementById('refLink').value;if(!v||v==='Referral link unavailable')return toast('Referral link is not ready.');try{await navigator.clipboard.writeText(v)}catch{const e=document.getElementById('refLink');e.select();document.execCommand('copy')}toast('Referral link copied!')}
 function shareReferral(){const v=document.getElementById('refLink').value;if(!v||v==='Referral link unavailable')return toast('Referral link is not ready.');const u='https://t.me/share/url?url='+encodeURIComponent(v)+'&text='+encodeURIComponent('Join me on ANV Verse');if(tg?.openTelegramLink)tg.openTelegramLink(u);else window.open(u,'_blank')}
 function contactSupport(){const userId=tg?.initDataUnsafe?.user?.id||legacyUser?.telegram_id||account?.telegram_id||'';const firstName=tg?.initDataUnsafe?.user?.first_name||legacyUser?.first_name||'ANV Verse user';const message='Hello ANV VERSE Support, I need help. Name: '+firstName+'. Telegram ID: '+(userId||'Not available')+'.';const url='https://t.me/Vertusq?text='+encodeURIComponent(message);if(tg?.openTelegramLink)tg.openTelegramLink(url);else window.open(url,'_blank','noopener,noreferrer')}
-async function preparePopupAdSession(force=false){
- if(!force&&popupAdSession&&Date.parse(popupAdSession.expires_at||'')>Date.now()+30000)return popupAdSession;
- if(popupSessionPromise)return popupSessionPromise;
- let timer;
- const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Popup session request timed out. Tap retry.')),12000)});
- popupSessionPromise=Promise.race([
-  api('/api/monetag/session',{method:'POST',body:JSON.stringify({purpose:'popup_reward'})}),timeout
- ])
-  .then(session=>{popupAdSession=session;return session})
-  .finally(()=>{clearTimeout(timer);popupSessionPromise=null});
- return popupSessionPromise;
-}
 async function loadAdStatus(){
  const button=document.getElementById('watchAdButton');
- const popupButton=document.getElementById('popupAdButton');
  try{
   adStatus=await api('/api/ads/status');
   if(button){const remaining=Number(adStatus.remaining||0);button.disabled=!adStatus.enabled||remaining<=0;button.textContent=button.disabled?'ADS UNAVAILABLE':`WATCH AD (${remaining} LEFT)`}
-  if(popupButton){
-   const claimed=!!adStatus.popup_task_claimed;
-   const available=!!adStatus.popup_task_enabled&&!claimed;
-   if(claimed)popupAdSession=null;
-   if(available&&!popupAdSession){
-    popupButton.disabled=true;popupButton.textContent='PREPARING POPUP...';
-    try{await preparePopupAdSession();}catch(sessionError){popupAdSession=null;console.warn('Popup session preparation failed:',sessionError)}
-   }
-   popupButton.disabled=!available||!!popupSessionPromise;
-   popupButton.textContent=claimed?'✓ CLAIMED TODAY':available?(popupAdSession?'CLICK ADS':'RETRY CLICK ADS'):'ADS UNAVAILABLE';
-   if(claimed)popupButton.classList.add('green');else popupButton.classList.remove('green');
-  }
  }catch(e){
   if(button){button.disabled=true;button.textContent='ADS UNAVAILABLE'}
-  if(popupButton){popupButton.disabled=true;popupButton.textContent='ADS UNAVAILABLE'}
  }
-}
-async function watchRewardedAd(){
+}async function watchRewardedAd(){
  const button=document.getElementById('watchAdButton');
  if(!button||button.disabled)return;
  if(!adStatus)await loadAdStatus();
@@ -679,42 +651,6 @@ async function watchRewardedAd(){
   if(verified){toast('Verified! +5 ANV credited.');await loadAll()}
   else{toast('Monetag server verification is still pending. No unverified ANV was added.');await loadAdStatus()}
  }catch(e){toast(e.message||'Ad could not be completed.');await loadAdStatus()}
- finally{await loadAdStatus()}
-}
-async function watchPopupAd(){
- const button=document.getElementById('popupAdButton');
- if(!button||button.disabled)return;
- if(typeof window.show_12354877!=='function'){
-  toast('Monetag ad is not ready. Please try again shortly.');
-  await loadAdStatus();return;
- }
- const session=popupAdSession;
- if(!session||!session.ymid||Date.parse(session.expires_at||'')<=Date.now()+5000){
-  popupAdSession=null;button.disabled=true;button.textContent='PREPARING POPUP...';
-  try{await preparePopupAdSession(true);button.disabled=false;button.textContent='CLICK ADS';toast('Ad is ready. Tap again to open it.');}
-  catch(e){button.disabled=false;button.textContent='RETRY CLICK ADS';toast(e.message||'Could not prepare popup ad.');}
-  return;
- }
- const before=!!adStatus?.popup_task_claimed;
- popupAdSession=null;
- button.disabled=true;button.textContent='OPENING AD...';
- let adResult;
- try{
-  // Call Monetag synchronously in the original tap handler to preserve mobile user activation.
-  adResult=window.show_12354877({type:'pop',ymid:session.ymid,requestVar:'popup_reward'});
-  await Promise.resolve(adResult);
-  button.textContent='VERIFYING REWARD...';
-  let verified=false;
-  for(let i=0;i<20;i++){
-   await wait(3000);
-   const status=await api('/api/ads/status');
-   adStatus=status;
-   if(status.popup_task_claimed&&!before){verified=true;break}
-   if(!status.popup_task_enabled||status.popup_task_remaining===0)break;
-  }
-  if(verified){toast('Verified! +5 ANV credited.');await loadAll()}
-  else{toast('Monetag verification is pending. No unverified ANV was added.');await loadAdStatus()}
- }catch(e){toast(e.message||'Popup ad could not be completed.');await loadAdStatus()}
  finally{await loadAdStatus()}
 }
 async function maybeShowDailyOpenAd(){
