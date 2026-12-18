@@ -67,8 +67,9 @@ const app = express();
 let botUsername = '';
 
 const allowedOrigins = new Set([
-  'https://weathered-mouse-5a1d.tasripsharia1030.workers.dev',
+  'https://anvverse-app.pages.dev',
   'https://telegramadsbot.tasripsharia1030.workers.dev',
+  'https://weathered-mouse-5a1d.tasripsharia1030.workers.dev',
   'https://telegramadsbot-0oan.onrender.com'
 ]);
 
