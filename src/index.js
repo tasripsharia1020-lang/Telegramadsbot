@@ -535,19 +535,14 @@ app.get('/api/monetag/postback', async (req, res) => {
       return res.status(200).send('OK_AUTO_NO_REWARD');
     }
 
-    // Standard rewarded and popup postbacks.
+    // Validate the Monetag zone and our server-generated session ID first.
+    // Mining-start impressions may be non_valued: they can start mining but
+    // must never credit ANV. Other ad purposes remain valued-only below.
     if (
       String(zone_id || '') !== monetag.zoneId ||
-      String(reward_event_type || '') !== 'valued' ||
       !/^anv_[a-f0-9]{48}$/.test(String(ymid || ''))
     ) {
       return res.status(200).send('IGNORED');
-    }
-
-    const price = Number(estimated_price ?? 0);
-
-    if (!Number.isFinite(price) || price < 0) {
-      return res.status(200).send('INVALID_PRICE');
     }
 
     const { data: session, error: sessionError } = await supabase
@@ -585,7 +580,11 @@ app.get('/api/monetag/postback', async (req, res) => {
     }
 
     if (session.purpose === 'mining_start') {
-      if (eventType !== 'impression') {
+      const rewardEventType = String(reward_event_type || '');
+      if (
+        eventType !== 'impression' ||
+        !['valued', 'non_valued'].includes(rewardEventType)
+      ) {
         return res.status(200).send('IGNORED_MINING_START_EVENT');
       }
 
@@ -604,7 +603,21 @@ app.get('/api/monetag/postback', async (req, res) => {
         return res.sendStatus(500);
       }
 
-      return res.status(200).send('OK_MINING_START_VERIFIED');
+      return res.status(200).send(
+        rewardEventType === 'valued'
+          ? 'OK_MINING_START_VALUED'
+          : 'OK_MINING_START_NON_VALUED'
+      );
+    }
+
+    // Every reward-bearing or mining-claim ad still requires Monetag valued.
+    if (String(reward_event_type || '') !== 'valued') {
+      return res.status(200).send('IGNORED_NON_VALUED_REWARD');
+    }
+
+    const price = Number(estimated_price ?? 0);
+    if (!Number.isFinite(price) || price < 0) {
+      return res.status(200).send('INVALID_PRICE');
     }
 
     if (session.purpose === 'mining') {
