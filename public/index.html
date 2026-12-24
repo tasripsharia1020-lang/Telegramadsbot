@@ -667,17 +667,17 @@ async function loadAdStatus(){
 }
 async function maybeShowDailyOpenAd(){
  try{
-  // Wait for the Monetag SDK before asking the server to consume today's one-time slot.
-  // If the SDK never loads, no daily-open slot is consumed and the user can retry next launch.
+  // Wait a full 15 seconds after app entry before reserving today's one-time ad.
+  // The backend enforces one reservation per Telegram user per Bangladesh calendar day.
+  await wait(15000);
+  // If the Monetag SDK is still loading, wait briefly; do not consume the daily slot if unavailable.
   const sdkDeadline=Date.now()+10000;
   while(typeof window.show_12354877!=='function'&&Date.now()<sdkDeadline)await wait(250);
   if(typeof window.show_12354877!=='function')return;
   const result=await api('/api/monetag/daily-open',{method:'POST',body:'{}'});
   if(!result?.show)return;
-  // Once-per-day In-App Interstitial is delayed 15 seconds after app entry.
-  // Existing users retain the original once-per-day ad configuration.
-  const firstOpen=Boolean(result.first_open);
-  const ad=window.show_12354877({type:'inApp',inAppSettings:{frequency:1,capping:24,interval:86400,timeout:15,everyPage:false}});
+  // Trigger the no-reward In-App Interstitial immediately after the 15-second delay.
+  const ad=window.show_12354877({type:'inApp',inAppSettings:{frequency:1,capping:24,interval:86400,timeout:0,everyPage:false}});
   if(ad&&typeof ad.then==='function')await ad;
  }catch(e){console.warn('Daily Monetag app-open ad unavailable:',e)}
 }
