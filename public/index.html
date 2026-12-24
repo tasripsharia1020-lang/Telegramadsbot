@@ -314,6 +314,40 @@ button,input{font:inherit}button{cursor:pointer}
 .swap-amount-input>.input{padding-left:43px}
 @media(max-height:740px){#home .home-quick{margin-top:6px;gap:6px}#home .home-quick .action{min-height:38px;padding:7px 6px}}
 
+
+/* Wallet layout refinement: three compact action cards in one row. */
+.wallet-action-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:13px 0 18px}
+.wallet-action-card{min-height:142px;padding:12px 5px 10px;gap:6px;border-radius:17px}
+.wallet-action-icon{width:43px;height:43px;font-size:21px}
+.wallet-action-title{font-size:11px;letter-spacing:.1px;white-space:normal;line-height:1.2}
+.wallet-action-desc{font-size:9px;min-height:20px}
+.wallet-action-cta{gap:4px;padding:6px 8px;font-size:9px;margin-top:1px}
+.buy-network-title,.swap-direction-label{margin:15px 0 8px;color:#a9dfff;font-size:10px;font-weight:1000;letter-spacing:1px}
+.buy-network-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.buy-network-option{min-width:0;min-height:92px;padding:9px 4px;border:1px solid #315c99;border-radius:15px;background:linear-gradient(145deg,#081b3b,#10113a);color:#eaf6ff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.buy-network-option.selected{border-color:#35e6ff;background:linear-gradient(145deg,#073b72,#24104e);box-shadow:0 0 14px #13bfff55,inset 0 0 12px #258dff22}
+.buy-network-option b{font-size:11px;font-weight:1000}.buy-network-option small{font-size:8px;color:#b9d7f7;line-height:1.2;text-align:center}
+.network-symbol,.usdt-coin{width:25px;height:25px;display:inline-grid;place-items:center;border-radius:50%;font-size:14px;font-weight:1000;color:#fff;border:1px solid #b4eaff;box-shadow:0 0 10px #16baff66}
+.gram-symbol{background:linear-gradient(145deg,#a78bfa,#4f46e5)}.usdt-symbol{background:linear-gradient(145deg,#42d6a0,#087c65)}.bep-symbol{background:linear-gradient(145deg,#f7c84a,#9a6500)}
+.buy-network-info{margin:9px 0;padding:10px 11px;border:1px solid #2d70b4;border-radius:12px;background:#071b3b;color:#c8e4ff;font-size:10px;line-height:1.5}
+.buy-amount-wrap{position:relative}.buy-amount-wrap>span{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:17px;font-weight:1000;color:#7deaff}.buy-amount-wrap .input{padding-left:32px}
+.buy-amount-preview{margin:7px 0 12px;padding:10px;border-radius:11px;background:#0a2145;color:#bcdcff;font-size:11px;text-align:center}.buy-amount-preview b{color:#72f1ff;font-size:13px}
+.swap-direction-switch{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.swap-direction-option{min-height:49px;padding:8px 5px;display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid #315c99;border-radius:13px;background:#071a38;color:#d7eaff;font-size:10px}
+.swap-direction-option.active{border-color:#37e5ff;background:linear-gradient(120deg,#06427a,#30105d);box-shadow:0 0 13px #0cbcff55}
+.swap-direction-option .anv-mini-coin,.swap-direction-option .usdt-coin{width:19px;height:19px;flex-basis:19px;font-size:9px}.swap-direction-option .usdt-coin{background:linear-gradient(145deg,#42d6a0,#087c65);border:1px solid #9af5d3}
+.swap-amount-input>.usdt-coin{position:absolute;z-index:2;left:14px;top:50%;transform:translateY(-50%);width:20px;height:20px;font-style:normal;font-size:11px;background:linear-gradient(145deg,#42d6a0,#087c65);border:1px solid #9af5d3}
+.wallet-estimate b{display:flex;align-items:center;gap:6px}.wallet-estimate .usdt-coin{width:19px;height:19px;font-size:10px;background:linear-gradient(145deg,#42d6a0,#087c65);border:1px solid #9af5d3}
+.deposit-order-card{margin-top:13px;padding:14px 12px;border:1px solid #38dfff;border-radius:18px;background:linear-gradient(150deg,#082a52,#0b1539 65%,#210d46);box-shadow:0 0 17px #087dff33}
+.deposit-order-heading{text-align:center;color:#85efff;font-size:13px;font-weight:1000;letter-spacing:.8px}.deposit-order-sub{text-align:center;color:#c3dcf8;font-size:10px;line-height:1.5;margin:6px 0 12px}
+.deposit-pay-amount{padding:12px;border-radius:13px;background:#04132c;border:1px solid #2a75b7;text-align:center}.deposit-pay-amount small{display:block;color:#a8c9eb;font-size:9px;letter-spacing:.7px}.deposit-pay-amount strong{display:block;margin-top:4px;color:#7ff3ff;font-size:20px;overflow-wrap:anywhere}
+.deposit-address-label{margin:13px 0 6px;color:#b9d7f7;font-size:10px;font-weight:900}.deposit-address-box{padding:12px;border:1px solid #4789c6;border-radius:12px;background:#020d22;color:#f4fbff;font-size:12px;font-weight:800;line-height:1.55;overflow-wrap:anywhere;user-select:text}
+.deposit-copy-button{width:100%;margin-top:7px;min-height:40px;border:1px solid #64efff;border-radius:12px;background:linear-gradient(100deg,#087dff,#09c9df 55%,#853dff);color:white;font-size:11px;font-weight:1000}
+.deposit-qr-wrap{display:flex;justify-content:center;margin:13px auto 8px}.deposit-qr-wrap img{width:164px;height:164px;padding:7px;border-radius:13px;background:#fff;image-rendering:auto}
+.deposit-steps{margin:11px 0 0;padding:11px 12px;border-radius:12px;background:#06152e;color:#c7def8;font-size:10px;line-height:1.65}.deposit-steps b{color:#79eaff}
+.deposit-expiry{margin-top:11px;text-align:center;color:#ffe39a;font-size:11px;font-weight:900}.deposit-expiry strong{font-size:14px}
+@media(max-width:360px){.wallet-action-grid{gap:5px}.wallet-action-card{min-height:132px;padding:9px 3px}.wallet-action-icon{width:37px;height:37px;font-size:19px}.wallet-action-title{font-size:10px}.wallet-action-desc{font-size:8px}.wallet-action-cta{font-size:8px;padding:5px 5px}.buy-network-option{min-height:85px}}
+
 </style>
 </head>
 <body>
@@ -389,20 +423,29 @@ button,input{font:inherit}button{cursor:pointer}
  <div class="section-title">My Wallet</div>
  <div class="hero"><div class="eyebrow">YOUR ANV BALANCE</div><div class="balance" id="walletBalance">0 ANV</div><div class="coinlabel">Your ANV balance</div></div>
  <div class="wallet-action-grid">
-  <button class="wallet-action-card" type="button" onclick="openWalletModal('buy')"><span class="wallet-action-icon">🛒</span><span class="wallet-action-title">BUY ANV</span><span class="wallet-action-desc">Deposit GRAM or USDT</span><span class="wallet-action-cta">BUY NOW <b>↗</b></span></button>
-  <button class="wallet-action-card swap-action" type="button" onclick="openWalletModal('swap')"><span class="wallet-action-icon swap-sticker">💱</span><span class="wallet-action-title">ANV COIN SWAP</span><span class="wallet-action-desc">Convert ANV into USDT</span><span class="wallet-action-cta">OPEN SWAP <b>↗</b></span></button>
-  <button class="wallet-action-card withdraw-action" type="button" onclick="openWalletModal('withdraw')"><span class="wallet-action-icon withdraw-sticker">💸</span><span class="wallet-action-title">USDT WITHDRAW</span><span class="wallet-action-desc">Request a USDT payout</span><span class="wallet-action-cta">WITHDRAW <b>↗</b></span></button>
+  <button class="wallet-action-card buy-action" type="button" onclick="openWalletModal('buy')"><span class="wallet-action-icon">🛒</span><span class="wallet-action-title">BUY ANV</span><span class="wallet-action-desc">GRAM · USDT</span><span class="wallet-action-cta">BUY NOW <b>↗</b></span></button>
+  <button class="wallet-action-card swap-action" type="button" onclick="openWalletModal('swap')"><span class="wallet-action-icon swap-sticker">💱</span><span class="wallet-action-title">ANV SWAP</span><span class="wallet-action-desc">ANV ⇄ USDT</span><span class="wallet-action-cta">SWAP <b>↗</b></span></button>
+  <button class="wallet-action-card withdraw-action" type="button" onclick="openWalletModal('withdraw')"><span class="wallet-action-icon withdraw-sticker">💸</span><span class="wallet-action-title">USDT WITHDRAW</span><span class="wallet-action-desc">Request payout</span><span class="wallet-action-cta">WITHDRAW <b>↗</b></span></button>
  </div>
+ <div class="section-title">Buy & Swap History</div><div class="card" id="walletAnvHistory">Loading...</div>
  <div class="section-title">Withdrawal History</div><div class="card" id="withdrawHistory">Loading...</div>
 
  <div class="wallet-modal-backdrop" id="buyWalletModal" role="dialog" aria-modal="true" aria-labelledby="buyModalTitle" onclick="if(event.target===this)closeWalletModal('buy')">
   <div class="wallet-modal-card"><button class="wallet-modal-close" type="button" onclick="closeWalletModal('buy')">×</button>
    <div class="wallet-modal-icon">🛒</div><div class="wallet-modal-kicker">ANV VERSE · BUY ANV</div><div class="wallet-modal-title" id="buyModalTitle">BUY ANV COINS</div>
-   <div class="wallet-modal-description">Minimum deposit: $0.10 equivalent. Send the exact amount shown below.</div>
-   <label class="muted" for="buyNetwork">Payment network</label><select class="input" id="buyNetwork"><option value="GRAM_TON">GRAM · TON Network</option><option value="USDT_TON">USDT · TON Network</option><option value="USDT_BEP20">USDT · BNB Smart Chain (BEP20)</option></select>
-   <label class="muted" for="buyUsdAmount">Deposit value (USDT)</label><input class="input" id="buyUsdAmount" type="number" min="0.10" step="0.01" value="1.00" placeholder="Minimum 0.10 USDT">
-   <button class="action wallet-submit" id="createBuyInvoiceButton" type="button" onclick="createBuyInvoice()">GENERATE DEPOSIT INVOICE</button>
-   <div id="buyInvoiceResult" class="wallet-modal-foot">After payment is confirmed on the blockchain, ANV will be credited automatically.</div>
+   <div class="wallet-modal-description">Choose your payment network, enter the amount, then create a secure deposit order. Minimum: $0.10 USD equivalent.</div>
+   <div class="buy-network-title">SELECT PAYMENT NETWORK</div>
+   <div class="buy-network-grid" role="group" aria-label="Payment network">
+    <button type="button" class="buy-network-option selected" data-network="GRAM_TON" onclick="selectBuyNetwork('GRAM_TON')"><span class="network-symbol gram-symbol">G</span><b>GRAM</b><small>TON Network</small></button>
+    <button type="button" class="buy-network-option" data-network="USDT_TON" onclick="selectBuyNetwork('USDT_TON')"><span class="network-symbol usdt-symbol">₮</span><b>USDT</b><small>TON Network</small></button>
+    <button type="button" class="buy-network-option" data-network="USDT_BEP20" onclick="selectBuyNetwork('USDT_BEP20')"><span class="network-symbol bep-symbol">₮</span><b>USDT</b><small>BNB · BEP20</small></button>
+   </div>
+   <input type="hidden" id="buyNetwork" value="GRAM_TON">
+   <div class="buy-network-info" id="buyNetworkInfo">Pay with GRAM on the TON network. Do not send TON/GRAM to a BEP20 address.</div>
+   <label class="muted" for="buyUsdAmount">HOW MUCH ANV DO YOU WANT TO BUY?</label><div class="buy-amount-wrap"><span>$</span><input class="input" id="buyUsdAmount" type="number" min="0.10" step="0.01" value="1.00" placeholder="Minimum 0.10" oninput="updateBuyAmountPreview()"></div>
+   <div class="buy-amount-preview" id="buyAmountPreview">You will receive <b>2,000 ANV</b></div>
+   <button class="action wallet-submit" id="createBuyInvoiceButton" type="button" onclick="createBuyInvoice()">CREATE DEPOSIT ORDER</button>
+   <div id="buyInvoiceResult" class="wallet-modal-foot">After the blockchain confirms your payment, ANV will be added to your balance automatically.</div>
   </div>
  </div>
 
@@ -412,10 +455,15 @@ button,input{font:inherit}button{cursor:pointer}
    <div class="wallet-modal-icon swap-modal-sticker">💱</div><div class="wallet-modal-kicker">ANV VERSE · INSTANT CONVERSION</div><div class="wallet-modal-title" id="swapModalTitle">ANV COIN SWAP</div>
    <div class="wallet-modal-description">Convert your ANV coins into your USDT wallet balance.</div>
    <div class="wallet-modal-rate">FIXED RATE <strong>1 ANV = 0.0005 USDT</strong></div>
-   <div class="wallet-modal-balance">AVAILABLE ANV BALANCE <b id="swapModalBalance">0 ANV</b></div>
-   <label class="muted" for="swapDirection">Swap direction</label><select class="input" id="swapDirection" onchange="updateSwapDirection()"><option value="anv_to_usdt">ANV → USDT</option><option value="usdt_to_anv">USDT → ANV</option></select>
-   <label class="muted" for="swapAnvAmount" id="swapAmountLabel">ANV amount to swap</label><div class="swap-amount-input"><i class="anv-mini-coin" aria-hidden="true">A</i><input class="input" id="swapAnvAmount" type="number" min="1" step="1" inputmode="decimal" placeholder="Enter amount" oninput="previewAnvSwap()"></div>
-   <div class="wallet-estimate"><span>You will receive</span><b id="swapUsdtEstimate">$0.000000 USDT</b></div>
+   <div class="wallet-modal-balance"><span id="swapBalanceLabel">AVAILABLE ANV BALANCE</span> <b id="swapModalBalance">0 ANV</b></div>
+   <div class="swap-direction-label">CHOOSE SWAP DIRECTION</div>
+   <div class="swap-direction-switch" role="group" aria-label="Swap direction">
+    <button type="button" class="swap-direction-option active" id="swapAnvDirection" onclick="setSwapDirection('anv_to_usdt')"><span class="anv-mini-coin">A</span><b>ANV</b><span>→</span><span class="usdt-coin">₮</span><b>USDT</b></button>
+    <button type="button" class="swap-direction-option" id="swapUsdtDirection" onclick="setSwapDirection('usdt_to_anv')"><span class="usdt-coin">₮</span><b>USDT</b><span>→</span><span class="anv-mini-coin">A</span><b>ANV</b></button>
+   </div>
+   <input type="hidden" id="swapDirection" value="anv_to_usdt">
+   <label class="muted" for="swapAnvAmount" id="swapAmountLabel">ANV amount to swap</label><div class="swap-amount-input"><i class="anv-mini-coin" id="swapInputCoin" aria-hidden="true">A</i><input class="input" id="swapAnvAmount" type="number" min="1" step="1" inputmode="decimal" placeholder="Enter whole ANV amount" oninput="previewAnvSwap()"></div>
+   <div class="wallet-estimate"><span>You will receive</span><b><span id="swapOutputCoin" class="usdt-coin">₮</span> <span id="swapUsdtEstimate">$0.000000 USDT</span></b></div>
    <button class="action wallet-submit" id="swapAnvButton" type="button" onclick="submitAnvSwap()">SWAP ANV TO USDT</button>
    <div class="wallet-modal-foot">Your ANV will be deducted and USDT credited after a successful swap.</div>
   </div>
@@ -525,7 +573,7 @@ async function loadAdminSpecialTasks(){const el=document.getElementById('adminSp
 async function createSpecialTask(){const title=document.getElementById('specialTitle').value.trim(),type=document.getElementById('specialType').value,url=document.getElementById('specialUrl').value.trim(),icon_url=document.getElementById('specialBotLogo')?.value.trim()||'',reward_anv=Number(document.getElementById('specialReward').value),button=document.getElementById('specialCreateButton');if(title.length<2)return toast('Enter a task title.');if(!url)return toast(type==='bot_promo'?'Enter the Telegram bot link.':'Enter the task link.');if(!Number.isSafeInteger(reward_anv)||reward_anv<1)return toast('Enter a valid ANV reward.');button.disabled=true;button.textContent='ADDING...';try{await api('/api/special-tasks',{method:'POST',body:JSON.stringify({title,task_type:type,url,icon_url,reward_anv})});toast('Task added. No ANV deducted from Admin.');['specialTitle','specialUrl','specialBotLogo','specialReward'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=''});await loadSpecialTasks();await loadAdminSpecialTasks()}catch(e){toast(e.message)}finally{button.disabled=false;button.textContent='ADD TASK'}}
 async function claimSpecialTask(id,url,button){if(button&&!button.dataset.opened){if(url&&tg?.openLink)tg.openLink(url);else if(url)window.open(url,'_blank','noopener,noreferrer');button.dataset.opened='1';button.textContent='VERIFY (2s)';button.disabled=true;await new Promise(resolve=>setTimeout(resolve,2000));button.disabled=false;button.textContent='CLAIM REWARD';return}try{if(button){button.disabled=true;button.textContent='CLAIMING...'}const r=await api(`/api/special-tasks/${id}/claim`,{method:'POST',body:'{}'});toast('+'+fmt(r.reward)+' ANV credited! This task is available again in 12 hours.');await Promise.all([loadSpecialTasks(),loadAll()])}catch(e){toast(e.message)}finally{await loadSpecialTasks()}}
 async function cancelSpecialTask(id,button){if(button){button.disabled=true;button.textContent='CANCELLING...'}try{await api(`/api/special-tasks/${id}`,{method:'DELETE'});toast('Task cancelled and removed.');await loadSpecialTasks()}catch(e){toast(e.message);if(button){button.disabled=false;button.textContent='CANCEL'}}}
-function showPage(p){const target=document.getElementById(p);if(!target||!target.classList.contains('page'))return;document.querySelectorAll('.app>.page').forEach(e=>e.classList.remove('active'));target.classList.add('active');document.querySelectorAll('.nav button').forEach(e=>e.classList.toggle('active',e.dataset.page===p));if(p==='wallet')loadWithdrawals();if(p==='history')loadHistory();if(p==='referral')loadReferrals();if(p==='tasks'){loadDailyStatus();loadAdStatus();loadSponsorTasks();loadSpecialTasks()}}
+function showPage(p){const target=document.getElementById(p);if(!target||!target.classList.contains('page'))return;document.querySelectorAll('.app>.page').forEach(e=>e.classList.remove('active'));target.classList.add('active');document.querySelectorAll('.nav button').forEach(e=>e.classList.toggle('active',e.dataset.page===p));if(p==='wallet'){loadWithdrawals();loadWalletAnvHistory();}if(p==='history')loadHistory();if(p==='referral')loadReferrals();if(p==='tasks'){loadDailyStatus();loadAdStatus();loadSponsorTasks();loadSpecialTasks()}}
 function openHistory(){showPage('history')}
 function showSponsorPanel(which){['browse','create'].forEach(k=>{document.getElementById('sponsor'+k[0].toUpperCase()+k.slice(1)+'Panel').classList.toggle('active',k===which);document.getElementById('sponsor'+k[0].toUpperCase()+k.slice(1)+'Tab').classList.toggle('active',k===which)});if(which==='create'){updateSponsorCost();loadMySponsorTasks()}if(which==='browse')loadSponsorTasks()}
 function updateSponsorCost(){const raw=Number(document.getElementById('sponsorViews')?.value||100),views=Number.isFinite(raw)?Math.max(0,Math.floor(raw)):100;document.getElementById('sponsorCost').textContent=fmt(views*5)+' ANV';document.getElementById('sponsorBalance').textContent=fmt(account?.balance||0)+' ANV'}
@@ -699,100 +747,15 @@ async function maybeShowDailyOpenAd(){
   if(ad&&typeof ad.then==='function')await ad;
  }catch(e){console.warn('Daily Monetag app-open ad unavailable:',e)}
 }
-function openWalletModal(which){const id=which==='buy'?'buyWalletModal':which==='swap'?'swapWalletModal':which==='withdraw'?'withdrawWalletModal':null;if(!id)return;document.getElementById(id)?.classList.add('show');document.getElementById('swapModalBalance').textContent=fmt(account?.balance||0)+' ANV';document.getElementById('withdrawModalBalance').textContent=money(legacyUser?.balance);document.body.style.overflow='hidden';if(which==='swap'){updateSwapDirection();previewAnvSwap()}if(which==='withdraw')updateWithdrawalMinimum()}
+function openWalletModal(which){const id=which==='buy'?'buyWalletModal':which==='swap'?'swapWalletModal':which==='withdraw'?'withdrawWalletModal':null;if(!id)return;document.getElementById(id)?.classList.add('show');document.getElementById('swapModalBalance').textContent=fmt(account?.balance||0)+' ANV';document.getElementById('withdrawModalBalance').textContent=money(legacyUser?.balance);document.body.style.overflow='hidden';if(which==='swap'){updateSwapDirection();previewAnvSwap()}if(which==='buy'){selectBuyNetwork(document.getElementById('buyNetwork')?.value||'GRAM_TON');updateBuyAmountPreview()}if(which==='withdraw')updateWithdrawalMinimum()}
 async function updateWithdrawalMinimum(){const input=document.getElementById('withdrawAmount'),foot=document.querySelector('#withdrawWalletModal .wallet-modal-foot'),button=document.querySelector('#withdrawWalletModal .wallet-submit'),title=document.getElementById('withdrawModalTitle');if(!input)return;input.disabled=true;input.readOnly=true;input.value='';input.removeAttribute('max');input.placeholder='Checking minimum…';if(button){button.disabled=true;button.textContent='PLEASE WAIT...'}if(foot)foot.textContent='Checking your withdrawal minimum…';try{const r=await api('/api/withdrawal/minimum');const micros=Number(r.minimum_withdrawal);if(!Number.isFinite(micros)||micros<=0)throw new Error('Invalid withdrawal minimum');const min=micros/1000000;input.min=min.toFixed(2);input.disabled=false;if(min<=0.01){if(title)title.textContent='TEST WITHDRAWAL';input.value='0.01';input.max='0.01';input.readOnly=true;input.placeholder='0.01 USDT';if(button)button.textContent='SUBMIT USDT WITHDRAWAL'}else{if(title)title.textContent='USDT WITHDRAWAL';input.removeAttribute('max');input.readOnly=false;input.value='';input.placeholder='Minimum '+min.toFixed(2)+' USDT';if(button)button.textContent='SUBMIT USDT WITHDRAWAL'}if(foot)foot.textContent='Withdrawals are usually processed within 1–24 hours.'}catch(e){if(title)title.textContent='USDT WITHDRAWAL';input.disabled=true;input.value='';input.removeAttribute('max');input.placeholder='Unable to load minimum';if(button)button.textContent='TRY AGAIN';if(foot)foot.textContent='Could not load your withdrawal minimum. Close and reopen this section to try again.';console.warn('Withdrawal minimum could not be loaded:',e)}finally{if(button)button.disabled=input.disabled}}
 function closeWalletModal(which){const id=which==='buy'?'buyWalletModal':which==='swap'?'swapWalletModal':which==='withdraw'?'withdrawWalletModal':null;if(!id)return;document.getElementById(id)?.classList.remove('show');if(!document.querySelector('.wallet-modal-backdrop.show')&&!document.getElementById('sponsorCreatePanel')?.classList.contains('active'))document.body.style.overflow=''}
-function updateSwapDirection(){const dir=document.getElementById('swapDirection')?.value||'anv_to_usdt',label=document.getElementById('swapAmountLabel'),input=document.getElementById('swapAnvAmount'),button=document.getElementById('swapAnvButton'),bal=document.getElementById('swapModalBalance');if(dir==='usdt_to_anv'){if(label)label.textContent='USDT amount to swap';if(input){input.step='0.000001';input.min='0.0005';input.placeholder='Enter USDT amount'}if(button)button.textContent='SWAP USDT TO ANV';if(bal)bal.textContent=money(legacyUser?.balance)+' USDT'}else{if(label)label.textContent='ANV amount to swap';if(input){input.step='1';input.min='1';input.placeholder='Enter whole ANV amount'}if(button)button.textContent='SWAP ANV TO USDT';if(bal)bal.textContent=fmt(account?.balance||0)+' ANV'}if(input)input.value='';previewAnvSwap()}
+function setSwapDirection(dir){const hidden=document.getElementById('swapDirection');if(hidden)hidden.value=dir;document.getElementById('swapAnvDirection')?.classList.toggle('active',dir==='anv_to_usdt');document.getElementById('swapUsdtDirection')?.classList.toggle('active',dir==='usdt_to_anv');updateSwapDirection()}
+function updateSwapDirection(){const dir=document.getElementById('swapDirection')?.value||'anv_to_usdt',label=document.getElementById('swapAmountLabel'),input=document.getElementById('swapAnvAmount'),button=document.getElementById('swapAnvButton'),bal=document.getElementById('swapModalBalance'),balLabel=document.getElementById('swapBalanceLabel'),coin=document.getElementById('swapInputCoin'),out=document.getElementById('swapOutputCoin');if(dir==='usdt_to_anv'){if(label)label.textContent='USDT amount to swap';if(input){input.step='0.0005';input.min='0.0005';input.placeholder='Enter USDT amount'}if(coin){coin.className='usdt-coin';coin.textContent='₮'}if(out){out.className='anv-mini-coin';out.textContent='A'}if(button)button.textContent='SWAP USDT TO ANV';if(bal)bal.textContent=money(legacyUser?.balance)+' USDT';if(balLabel)balLabel.textContent='AVAILABLE USDT BALANCE'}else{if(label)label.textContent='ANV amount to swap';if(input){input.step='1';input.min='1';input.placeholder='Enter whole ANV amount'}if(coin){coin.className='anv-mini-coin';coin.textContent='A'}if(out){out.className='usdt-coin';out.textContent='₮'}if(button)button.textContent='SWAP ANV TO USDT';if(bal)bal.textContent=fmt(account?.balance||0)+' ANV';if(balLabel)balLabel.textContent='AVAILABLE ANV BALANCE'}if(input)input.value='';previewAnvSwap()}
 function previewAnvSwap(){const amount=Number(document.getElementById('swapAnvAmount')?.value||0),dir=document.getElementById('swapDirection')?.value||'anv_to_usdt',estimate=document.getElementById('swapUsdtEstimate');if(!estimate)return;if(dir==='usdt_to_anv')estimate.textContent=(Number.isFinite(amount)&&amount>0?Math.floor(amount*2000).toLocaleString():'0')+' ANV';else estimate.textContent='$'+(Number.isSafeInteger(amount)&&amount>0?(amount*0.0005).toFixed(6):'0.000000')+' USDT'}
-async function submitAnvSwap(){const input=document.getElementById('swapAnvAmount'),button=document.getElementById('swapAnvButton'),dir=document.getElementById('swapDirection')?.value||'anv_to_usdt',amount=Number(input.value);if(!Number.isFinite(amount)||amount<=0)return toast('Enter a valid amount.');if(dir==='anv_to_usdt'&&!Number.isSafeInteger(amount))return toast('Enter a whole-number ANV amount.');if(dir==='anv_to_usdt'&&amount>Number(account?.balance||0))return toast('Your ANV balance is not enough.');if(dir==='usdt_to_anv'&&amount>Number(legacyUser?.balance||0)/1000000)return toast('Your USDT balance is not enough.');button.disabled=true;button.textContent='PROCESSING...';try{let r;if(dir==='usdt_to_anv'){r=await api('/api/anv/swap/reverse',{method:'POST',body:JSON.stringify({usdt_amount:amount})});toast('Swap successful: '+money(r.usdt_debited)+' USDT → '+fmt(r.anv_credited)+' ANV')}else{r=await api('/api/anv/swap',{method:'POST',body:JSON.stringify({amount})});toast('Swap successful: '+fmt(r.anv_debited)+' ANV → '+money(r.usdt_credited)+' USDT')}input.value='';previewAnvSwap();closeWalletModal('swap');await loadAll();await loadWithdrawals()}catch(e){toast(e.message||'Swap failed.')}finally{button.disabled=false;button.textContent=dir==='usdt_to_anv'?'SWAP USDT TO ANV':'SWAP ANV TO USDT'}}
-async function createBuyInvoice(){const button=document.getElementById('createBuyInvoiceButton'),result=document.getElementById('buyInvoiceResult'),network=document.getElementById('buyNetwork').value,usd=Number(document.getElementById('buyUsdAmount').value);if(!Number.isFinite(usd)||usd<0.10)return toast('Minimum deposit is $0.10.');button.disabled=true;button.textContent='CREATING INVOICE...';result.textContent='Preparing your exact payment amount...';try{const r=await api('/api/anv/deposit/invoice',{method:'POST',body:JSON.stringify({network,usd_amount:usd})});const x=r.invoice;const unit=x.asset==='GRAM'?'GRAM':'USDT';const amount=Number(x.display_amount).toFixed(x.decimals===18?6:x.decimals===9?9:6);result.innerHTML=`<div style="text-align:left;overflow-wrap:anywhere"><b>Invoice created · ${escapeHTML(x.network)}</b><p>Send exactly: <b>${amount} ${unit}</b></p><p>Deposit address:</p><code>${escapeHTML(x.deposit_address)}</code><p>ANV after confirmation: <b>${fmt(x.credit_anv)} ANV</b></p><p>Expires: ${escapeHTML(safeDate(x.expires_at))}</p><button class="action secondary" type="button" onclick="copyDepositAddress('${escapeHTML(x.deposit_address)}')">COPY ADDRESS</button><p class="muted">Send the exact amount. Blockchain verification runs automatically; do not send a rounded amount.</p></div>`;toast('Deposit invoice created.')}catch(e){result.textContent=e.message||'Could not create deposit invoice.';toast(e.message||'Invoice failed.')}finally{button.disabled=false;button.textContent='GENERATE DEPOSIT INVOICE'}}
-async function copyDepositAddress(value){try{await navigator.clipboard.writeText(value);toast('Deposit address copied.')}catch{toast('Could not copy address.')}}
-async function withdrawUSDT(){
- if(withdrawSubmitting)return;
- withdrawSubmitting=true;
- const amountInput=document.getElementById('withdrawAmount'),addressInput=document.getElementById('withdrawAddress'),button=document.querySelector('#withdrawWalletModal .wallet-submit');
- if(button){button.disabled=true;button.textContent='CHECKING...'}
- try{
-  // Show local validation popups immediately; do not wait for the server first.
-  const address=addressInput.value.trim();
-  if(!address){await anvConfirm('Please enter your USDT BEP20 wallet address before submitting the withdrawal request.',{title:'WALLET ADDRESS REQUIRED',icon:'📬',confirmText:'OK',cancelText:'CLOSE'});addressInput.focus();return}
-  if(!/^0x[a-fA-F0-9]{40}$/.test(address)){await anvConfirm('Enter a valid 42-character BNB Smart Chain (BEP20) wallet address starting with 0x.',{title:'INVALID BEP20 ADDRESS',icon:'⚠️',confirmText:'OK',cancelText:'CLOSE'});addressInput.focus();return}
-  let minimum=0.01;
-  try{const req=await api('/api/withdrawal/minimum');minimum=Number(req.minimum_withdrawal||10000)/1000000}catch(e){await anvConfirm(e.message||'Could not verify the current withdrawal minimum. Please try again.',{title:'PLEASE TRY AGAIN',icon:'⚠️',confirmText:'OK',cancelText:'CLOSE'});return}
-  const amount=Number(amountInput.value);
-  if(!amountInput.value.trim()||!Number.isFinite(amount)||(minimum<=0.01?Math.abs(amount-0.01)>1e-9:amount+1e-9<minimum)){const firstTest=minimum<=0.01;await anvConfirm(firstTest?'Your first test withdrawal must be exactly $0.01 USDT.':'The minimum withdrawal amount for your account is $'+minimum.toFixed(2)+' USDT. Please enter $'+minimum.toFixed(2)+' or more.',{title:'MINIMUM WITHDRAWAL: $'+minimum.toFixed(2),icon:'💵',confirmText:'OK',cancelText:'CLOSE'});amountInput.focus();return}
-  // Only valid submissions need the pending-status network check.
-  if(button)button.textContent='CHECKING REQUEST...';
-  const pendingCheck=await api('/api/withdrawal/pending');
-  if(pendingCheck.pending){
-   const pendingAmount=Number(pendingCheck.withdrawal?.amount||0)/1000000;
-   const amountText=pendingAmount>0?' ($'+pendingAmount.toFixed(2)+' USDT)':'';
-   await anvConfirm('You already have a withdrawal request'+amountText+' waiting for approval. You can submit another request only after it is approved or rejected.',{title:'WITHDRAWAL ALREADY PENDING',icon:'⏳',confirmText:'OK',cancelText:'CLOSE'});
-   return;
-  }
-  if(button)button.textContent='SUBMITTING...';
-  await api('/api/withdraw',{method:'POST',body:JSON.stringify({amount:Math.round(amount*1000000),method:'USDT (BNB Smart Chain BEP20)',details:address})});
-  amountInput.value='';addressInput.value='';closeWalletModal('withdraw');showWithdrawSuccess();
-  loadAll().catch(e=>console.warn('Post-withdraw refresh failed:',e));loadWithdrawals().catch(e=>console.warn('Withdrawal history refresh failed:',e));
- }catch(e){
-  const message=e.message||'Your withdrawal request could not be submitted. Please try again.';
-  const isPending=/pending withdrawal|withdrawal request pending|already have.*pending/i.test(message);
-  await anvConfirm(message,{title:isPending?'WITHDRAWAL ALREADY PENDING':'WITHDRAWAL NOT SUBMITTED',icon:isPending?'⏳':'⚠️',confirmText:'OK',cancelText:'CLOSE'});
- }finally{
-  withdrawSubmitting=false;
-  if(button){button.disabled=false;button.textContent='SUBMIT USDT WITHDRAWAL'}
- }
-}
-async function loadWithdrawals(){try{const r=await api('/api/withdrawals'),e=document.getElementById('withdrawHistory');if(!r.withdrawals?.length){e.textContent='No withdrawals yet.';return}e.innerHTML=r.withdrawals.map(x=>{const tx=x.transaction_hash?`<div class="muted">TX: <a style="color:#68dfff" href="https://bscscan.com/tx/${encodeURIComponent(x.transaction_hash)}" target="_blank" rel="noopener">View on BscScan</a></div>`:'';return `<div class="listitem"><div class="row"><b>${money(x.amount)} USDT</b><span class="status-pill">${escapeHTML(x.status||'pending')}</span></div><div class="muted">${escapeHTML(new Date(x.created_at).toLocaleString())}</div>${x.paid_at?`<div class="muted">Paid: ${escapeHTML(new Date(x.paid_at).toLocaleString())}</div>`:''}${tx}</div>`}).join('')}catch(e){document.getElementById('withdrawHistory').textContent='Could not load withdrawals.'}}
-function safeDate(v){const d=v?new Date(v):null;return d&&!Number.isNaN(d.getTime())?d.toLocaleString():'Date unavailable'}
-async function loadHistory(){const a=document.getElementById('anvHistoryList'),w=document.getElementById('usdtHistoryList');a.innerHTML='<div class="muted">Loading ANV activity...</div>';w.innerHTML='<div class="muted">Loading withdrawal history...</div>';const results=await Promise.allSettled([api('/api/anv/history'),api('/api/withdrawals')]);const ar=results[0],wr=results[1];if(ar.status==='fulfilled'){const items=ar.value.transactions||[];a.innerHTML=items.length?items.map(x=>{const credit=String(x.transaction_type||'credit').toLowerCase()==='credit';const label=x.description||x.source||x.transaction_type||'ANV activity';return `<div class="history-item"><div class="history-meta"><b>${escapeHTML(label)}</b><small>${escapeHTML(safeDate(x.created_at))} · ${escapeHTML(x.source||'ANV')}</small></div><div class="history-amount ${credit?'positive':'negative'}">${credit?'+':'−'}${fmt(x.amount)} ANV</div></div>`}).join(''):'<div class="muted">No ANV activity recorded yet.</div>'}else{a.innerHTML='<div class="muted">ANV history is temporarily unavailable.</div>'}if(wr.status==='fulfilled'){const items=wr.value.withdrawals||[];w.innerHTML=items.length?items.map(x=>{const status=String(x.status||'pending').toLowerCase();const tx=x.transaction_hash?`<small><a style="color:#68dfff" href="https://bscscan.com/tx/${encodeURIComponent(x.transaction_hash)}" target="_blank" rel="noopener">View transaction on BscScan ↗</a></small>`:'';return `<div class="history-item"><div class="history-meta"><b>${money(x.amount)} USDT withdrawal</b><small>${escapeHTML(safeDate(x.created_at))}</small>${x.paid_at?`<small>Paid: ${escapeHTML(safeDate(x.paid_at))}</small>`:''}${tx}</div><span class="status-pill">${escapeHTML(status.replace(/_/g,' '))}</span></div>`}).join(''):'<div class="muted">No USDT withdrawal requests yet.</div>'}else{w.innerHTML='<div class="muted">Withdrawal history is temporarily unavailable.</div>'}}
-
-(async()=>{try{await authenticate();const dailyAdTask=maybeShowDailyOpenAd();document.getElementById('appLoader')?.classList.add('hidden');const accountTask=loadAll();dailyAdTask.catch(e=>console.warn('Daily ad task failed:',e));await accountTask}catch(e){console.error(e);if(initData)toast(e.message);document.getElementById('appLoader')?.classList.add('hidden')}})();
-</script>
-
-<script>
-/* Visual-only ANV amount decoration. It does not change values, balances, or API logic. */
-(function(){
-  const amountPattern=/([+−-]?\s*\d[\d,]*(?:\.\d+)?\s*ANV\b)/gi;
-  function decorate(root){
-    if(!root||!document.body)return;
-    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
-    const nodes=[];
-    while(walker.nextNode()){
-      const node=walker.currentNode, parent=node.parentElement;
-      if(!parent||parent.closest('.anv-amount,.anv-mini-coin,script,style,textarea,option'))continue;
-      /* Only decorate the balance figures and the two invite reward lines explicitly requested. */
-      if(!parent.closest('#homeBalance,#walletBalance,.home-invite .banner-sub,#referral .task-banner .banner-sub'))continue;
-      if(amountPattern.test(node.nodeValue)){nodes.push(node)}
-      amountPattern.lastIndex=0;
-    }
-    nodes.forEach(node=>{
-      const value=node.nodeValue,fragment=document.createDocumentFragment();
-      let last=0,match;amountPattern.lastIndex=0;
-      while((match=amountPattern.exec(value))){
-        if(match.index>last)fragment.appendChild(document.createTextNode(value.slice(last,match.index)));
-        const wrap=document.createElement('span');wrap.className='anv-amount';
-        const mark=document.createElement('i');mark.className='anv-mini-coin';mark.setAttribute('aria-hidden','true');mark.textContent='A';
-        const label=document.createElement('span');label.textContent=match[0];
-        wrap.append(mark,label);fragment.appendChild(wrap);last=match.index+match[0].length;
-      }
-      if(last<value.length)fragment.appendChild(document.createTextNode(value.slice(last)));
-      if(last>0&&node.parentNode)node.parentNode.replaceChild(fragment,node);
-    });
-  }
-  function start(){
-    decorate(document.body);
-    const observer=new MutationObserver(records=>{
-      records.forEach(record=>{
-        if(record.type==='characterData')decorate(record.target.parentElement||document.body);
-        else record.addedNodes.forEach(node=>{if(node.nodeType===Node.TEXT_NODE)decorate(node.parentElement||document.body);else if(node.nodeType===Node.ELEMENT_NODE)decorate(node)});
-      });
-    });
-    observer.observe(document.body,{subtree:true,childList:true,characterData:true});
-  }
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
-})();
-</script>
-
-</body>
-</html>
+async function submitAnvSwap(){const input=document.getElementById('swapAnvAmount'),button=document.getElementById('swapAnvButton'),dir=document.getElementById('swapDirection')?.value||'anv_to_usdt',amount=Number(input.value);if(!Number.isFinite(amount)||amount<=0)return toast('Enter a valid amount.');if(dir==='anv_to_usdt'&&!Number.isSafeInteger(amount))return toast('Enter a whole-number ANV amount.');if(dir==='anv_to_usdt'&&amount>Number(account?.balance||0))return toast('Your ANV balance is not enough.');if(dir==='usdt_to_anv'&&amount>Number(legacyUser?.balance||0)/1000000)return toast('Your USDT balance is not enough.');button.disabled=true;button.textContent='PROCESSING...';try{let r;if(dir==='usdt_to_anv'){r=await api('/api/anv/swap/reverse',{method:'POST',body:JSON.stringify({usdt_amount:amount})});toast('Swap successful: '+money(r.usdt_debited)+' USDT → '+fmt(r.anv_credited)+' ANV')}else{r=await api('/api/anv/swap',{method:'POST',body:JSON.stringify({amount})});toast('Swap successful: '+fmt(r.anv_debited)+' ANV → '+money(r.usdt_credited)+' USDT')}input.value='';previewAnvSwap();closeWalletModal('swap');await loadAll();await loadWithdrawals();await loadWalletAnvHistory()}catch(e){toast(e.message||'Swap failed.')}finally{button.disabled=false;button.textContent=dir==='usdt_to_anv'?'SWAP USDT TO ANV':'SWAP ANV TO USDT'}}
+function selectBuyNetwork(network){const hidden=document.getElementById('buyNetwork');if(hidden)hidden.value=network;document.querySelectorAll('.buy-network-option').forEach(b=>b.classList.toggle('selected',b.dataset.network===network));const info=document.getElementById('buyNetworkInfo');if(info){const copy={GRAM_TON:'Pay using GRAM on the TON network. Open your TON wallet and send the exact GRAM amount shown in the order.',USDT_TON:'Pay using USDT on the TON network. Select the TON network in your wallet; do not use BNB Smart Chain.',USDT_BEP20:'Pay using USDT on BNB Smart Chain (BEP20). Select BNB Smart Chain in your wallet; do not use TON or Ethereum.'};info.textContent=copy[network]||'Choose a supported network.'}updateBuyAmountPreview()}
+function updateBuyAmountPreview(){const amount=Number(document.getElementById('buyUsdAmount')?.value||0),el=document.getElementById('buyAmountPreview');if(el)el.innerHTML='You will receive <b>'+fmt(Number.isFinite(amount)&&amount>0?Math.floor(amount*2000):0)+' ANV</b> at 2,000 ANV per $1.'}
+let depositCountdownTimer=null;function startDepositCountdown(iso){if(depositCountdownTimer)clearInterval(depositCountdownTimer);const tick=()=>{const el=document.getElementById('depositExpiryCountdown');if(!el){clearInterval(depositCountdownTimer);depositCountdownTimer=null;return}const left=Math.max(0,new Date(iso).getTime()-Date.now());if(!left){el.textContent='Order expired';el.style.color='#ff9c9c';clearInterval(depositCountdownTimer);depositCountdownTimer=null;return}const mins=Math.floor(left/60000),secs=Math.floor((left%60000)/1000);el.textContent='Expires in '+mins+'m '+String(secs).padStart(2,'0')+'s'};tick();depositCountdownTimer=setInterval(tick,1000)}
+async function createBuyInvoice(){const button=document.getElementById('createBuyInvoiceButton'),result=document.getElementById('buyInvoiceResult'),network=document.getElementById('buyNetwork').value,usd=Number(document.getElementById('buyUsdAmount').value);if(!Number.isFinite(usd)||usd<0.10)return toast('Minimum deposit is $0.10.');button.disabled=true;button.textContent='CREATING ORDER...';result.textContent='Creating your secure deposit order...';try{const r=await api('/api/anv/deposit/invoice',{method:'POST',body:JSON.stringify({network,usd_amount:usd})});const x=r.invoice;const unit=x.asset==='GRAM'?'GRAM':'USDT';const amount=Number(x.display_amount).toFixed(x.decimals===18?6:x.decimals===9?9:6);const netLabel=network==='USDT_BEP20'?'USDT · BNB Smart Chain (BEP20)':network==='USDT_TON'?'USDT · TON Network':'GRAM · TON Network';const steps=network==='USDT_BEP20'?'1. Open your wallet and choose USDT. 2. Select BNB Smart Chain (BEP20). 3. Paste the address below. 4. Enter the exact amount shown and confirm.':network==='USDT_TON'?'1. Open your TON wallet and choose USDT. 2. Make sure the selected network is TON. 3. Paste the address below. 4. Enter the exact amount shown and confirm.':'1. Open your TON wallet and choose GRAM. 2. Make sure you are sending on the TON network. 3. Paste the address below. 4. Enter the exact amount shown and confirm.';const qrData=encodeURIComponent(x.deposit_address);result.className='wallet-modal-foot';result.innerHTML=`<div class="deposit-order-card"><div class="deposit-order-heading">✦ DEPOSIT ORDER CREATED</div><div class="deposit-order-sub">Order ready · ${escapeHTML(netLabel)}<br>Pay only through the selected network.</div><div class="deposit-pay-amount"><small>SEND EXACTLY THIS AMOUNT</small><strong>${amount} ${unit}</strong></div><div class="deposit-address-label">RECEIVING ADDRESS · ${escapeHTML(netLabel)}</div><div class="deposit-address-box" id="depositAddressValue">${escapeHTML(x.deposit_address)}</div><button class="deposit-copy-button" type="button" onclick="copyDepositAddress('${escapeHTML(x.deposit_address)}')">▣ COPY DEPOSIT ADDRESS</button><div class="deposit-qr-wrap"><img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=${qrData}" alt="Deposit address QR code" loading="lazy"></div><div class="deposit-steps"><b>HOW TO PAY</b><br>${escapeHTML(steps)}<br><br><b>YOU WILL RECEIVE:</b> ${fmt(x.credit_anv)} ANV after blockchain confirmation.<br><b>IMPORTANT:</b> Send the exact amount. Network fees are paid separately by you. Never send a different token or use another network.</div><div class="deposit-expiry"><span id="depositExpiryCountdown">Expires in 30m 00s</span></div></div>`;startDepositCountdown(x.expires_at);toast('Deposit order created.');loadWalletAnvHistory().catch(()=>{})}catch(e){result.textContent=e.message||'Could not create your deposit order.';toast(e.message||'Order creation failed.')}finally{button.disabled=false;button.textContent='CREATE DEPOSIT ORDER'}}
+async function copyDepositAddress(value){try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value)}else{const area=document.createElement('textarea');area.value=value;area.setAttribute('readonly','');area.
