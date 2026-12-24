@@ -1550,23 +1550,206 @@ app.post('/api/anv/daily/claim', requireMiniApp, async (req, res) => {
   }
 });
 
+// ---------------- AUTOMATIC ANV DEPOSITS + REVERSE SWAP ----------------
+const depositCfg = {
+  tonApiKey: process.env.TONCENTER_API_KEY || '',
+  bscRpc: process.env.BSC_RPC_URL || '',
+  bep20Address: process.env.USDT_BEP20_ADDRESS || '0xB003cEE60dfc08920Ab08C0E4A06F690b57391c4',
+  tonAddress: process.env.USDT_TON_ADDRESS || 'UQBNq9_4nT3vj1lKz6q8RWTBf7ylPw_WksQT26rHCGj8pwCG',
+  gramAddress: process.env.GRAM_TON_ADDRESS || 'UQBNq9_4nT3vj1lKz6q8RWTBf7ylPw_WksQT26rHCGj8pwCG',
+  usdtBep20Contract: (process.env.USDT_BEP20_CONTRACT || '0x55d398326f99059fF775485246999027B3197955').toLowerCase(),
+  usdtTonMaster: process.env.USDT_TON_MASTER || 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs'
+};
+const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+let depositScanBusy = false;
+let bscScanCursor = null;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function tonGet(path, params = {}) {
+  const url = new URL('https://toncenter.com/api/v3/' + path);
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+  const headers = depositCfg.tonApiKey ? { 'X-API-Key': depositCfg.tonApiKey } : {};
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error(`TON API ${response.status}`);
+  return response.json();
+}
+async function bscRpc(method, params = []) {
+  if (!depositCfg.bscRpc) throw new Error('BSC_RPC_URL is not configured');
+  const response = await fetch(depositCfg.bscRpc, { method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify({jsonrpc:'2.0',id:1,method,params}), signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error(`BSC RPC ${response.status}`);
+  const json = await response.json();
+  if (json.error) throw new Error(json.error.message || 'BSC RPC error');
+  return json.result;
+}
+function rawToBigInt(v) { try { return BigInt(String(v || '0')); } catch { return 0n; } }
+function usdToAnv(usd) { return Math.floor(Number(usd) * 2000); }
+function toHexAddress(address) { return '0x' + String(address).toLowerCase().replace(/^0x/, '').padStart(64, '0'); }
+
+app.post('/api/anv/swap/reverse', requireMiniApp, async (req, res) => {
+  try {
+    if (!cfg.anvSwapEnabled) return res.status(503).json({error:'ANV Swap is temporarily unavailable.'});
+    const usdt = Number(req.body.usdt_amount);
+    if (!Number.isFinite(usdt) || usdt <= 0 || !Number.isSafeInteger(Math.round(usdt * 1000000))) return res.status(400).json({error:'Enter a valid USDT amount.'});
+    const micro = Math.round(usdt * 1000000);
+    if (micro % 500 !== 0) return res.status(400).json({error:'Amount must convert to a whole ANV amount.'});
+    const {data,error} = await supabase.rpc('anv_swap_from_usdt',{p_telegram_id:Number(req.telegramUser.id),p_usdt_micro_amount:micro});
+    if (error) throw error;
+    if (!data?.ok) {
+      const messages={invalid_amount:'Enter a valid USDT amount.',anv_account_missing:'ANV wallet not found.',usdt_account_missing:'USDT wallet not found.',insufficient_usdt:'Your USDT balance is not enough.',amount_overflow:'Amount is too large.'};
+      return res.status(400).json({error:messages[data?.reason]||'Swap could not be completed.',reason:data?.reason});
+    }
+    res.set('Cache-Control','no-store');
+    return res.json({ok:true,usdt_debited:micro,anv_credited:data.anv_credited,anv_balance:data.anv_balance,usdt_balance:data.usdt_balance});
+  } catch(error) { console.error('USDT to ANV swap error:',error); return res.status(500).json({error:'USDT to ANV swap failed.'}); }
+});
+
+app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
+  try {
+    const network=String(req.body.network||'').toUpperCase();
+    const usd=Number(req.body.usd_amount);
+    if (!['GRAM_TON','USDT_TON','USDT_BEP20'].includes(network)) return res.status(400).json({error:'Choose a supported deposit network.'});
+    if (!Number.isFinite(usd)||usd<0.10||usd>10000) return res.status(400).json({error:'Minimum deposit is $0.10 USDT equivalent.'});
+    if (network==='USDT_BEP20'&&!depositCfg.bscRpc) return res.status(503).json({error:'BEP20 automatic verification is not configured on the server.'});
+    if (network!=='USDT_BEP20'&&!depositCfg.tonApiKey) return res.status(503).json({error:'TON automatic verification is not configured on the server.'});
+    let asset, address, decimals, display, raw, usdValue=usd;
+    if(Math.abs(usd*100-Math.round(usd*100))>0.000001) return res.status(400).json({error:'Enter the deposit value using up to 2 decimal places.'});
+    if(network==='USDT_BEP20') { asset='USDT';address=depositCfg.bep20Address;decimals=18;display=usd; }
+    else if(network==='USDT_TON') { asset='USDT';address=depositCfg.tonAddress;decimals=6;display=usd; }
+    else {
+      asset='GRAM';address=depositCfg.gramAddress;decimals=9;
+      const priceRes=await fetch('https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd',{signal:AbortSignal.timeout(12000)});
+      if(!priceRes.ok) throw new Error('Could not retrieve live GRAM/TON price');
+      const price=Number((await priceRes.json())?.['the-open-network']?.usd);
+      if(!Number.isFinite(price)||price<=0) throw new Error('Live GRAM/TON price unavailable');
+      display=usd/price;
+    }
+    // Build raw token units with integer arithmetic. BSC USDT uses 18 decimals,
+    // so converting through Number would lose precision and break exact matching.
+    const unit=decimals===18?1000000000000n:1n;
+    const cents=BigInt(Math.round(usd*100));
+    const base=network==='USDT_BEP20'?cents*10000000000000000n:network==='USDT_TON'?cents*10000n:BigInt(Math.round(display*1000000000));
+    let uniqueRaw=base;
+    for(let i=0;i<100;i++) {
+      uniqueRaw=base+BigInt(Math.floor(Math.random()*900)+100)*unit;
+      const {data:existing,error:lookupError}=await supabase.from('anv_deposit_invoices').select('id').eq('network',network).eq('expected_amount_raw',uniqueRaw.toString()).eq('status','pending').limit(1);
+      if(lookupError) throw lookupError;
+      if(!existing?.length) break;
+    }
+    raw=uniqueRaw.toString();
+    display=Number(uniqueRaw)/10**decimals;
+    // ANV credit is based on the requested USD value, not the attribution suffix.
+    const credit=usdToAnv(usdValue);
+    const {data:invoice,error}=await supabase.from('anv_deposit_invoices').insert({telegram_id:Number(req.telegramUser.id),network,asset,deposit_address:address,expected_amount_raw:raw,expected_amount_display:display,credit_anv:credit,status:'pending',expires_at:new Date(Date.now()+24*60*60*1000).toISOString()}).select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,expires_at').single();
+    if(error) throw error;
+    return res.json({ok:true,invoice:{...invoice,display_amount:display,usd_value:usdValue,credit_anv:credit,decimals}});
+  } catch(error) { console.error('Deposit invoice create error:',error); return res.status(500).json({error:'Could not create deposit invoice. Please try again.'}); }
+});
+
+app.get('/api/anv/deposits', requireMiniApp, async (req,res)=>{
+  try { const {data,error}=await supabase.from('anv_deposit_invoices').select('id,network,asset,expected_amount_display,credit_anv,status,transaction_hash,created_at,paid_at,expires_at').eq('telegram_id',Number(req.telegramUser.id)).order('created_at',{ascending:false}).limit(30);if(error)throw error;return res.json({deposits:data||[]}); }
+  catch(error){console.error('Deposit history error:',error);return res.status(500).json({error:'Could not load deposit history.'});}
+});
+
+async function creditMatchedInvoice(invoice,event) {
+  const {data,error}=await supabase.rpc('anv_credit_deposit_invoice',{p_invoice_id:invoice.id,p_transaction_hash:String(event.hash),p_blockchain_event_id:String(event.eventId),p_received_amount_raw:String(event.amount)});
+  if(error) throw error;
+  if(data?.ok && !data.already_paid) {
+    try { await bot.telegram.sendMessage(invoice.telegram_id,`✅ ANV deposit confirmed!\n\nNetwork: ${invoice.network}\nCredited: ${invoice.credit_anv} ANV\nTransaction: ${event.hash}`); } catch {}
+  }
+}
+async function findBscBlockAt(timestampSeconds, latestBlock) {
+  let low = latestBlock > 500000n ? latestBlock - 500000n : 0n;
+  let high = latestBlock;
+  const target = BigInt(Math.floor(timestampSeconds));
+  while (low < high) {
+    const mid = (low + high) / 2n;
+    const block = await bscRpc('eth_getBlockByNumber', ['0x' + mid.toString(16), false]);
+    if (!block?.timestamp) throw new Error('Could not locate BSC invoice start block');
+    if (BigInt(block.timestamp) < target) low = mid + 1n;
+    else high = mid;
+  }
+  return low;
+}
+async function scanBep20Deposits(invoices) {
+  if(!depositCfg.bscRpc)return;
+  const chainId=String(await bscRpc('eth_chainId')).toLowerCase();
+  if(chainId!=='0x38') throw new Error('BSC_RPC_URL is not connected to BNB Smart Chain mainnet');
+  const latest=BigInt(await bscRpc('eth_blockNumber'));
+  const safe=latest-12n;if(safe<=0n)return;
+  if(bscScanCursor===null) {
+    if(!invoices.length) bscScanCursor=safe+1n;
+    else {
+      const invoiceTimes=invoices.map(x=>Math.floor(new Date(x.created_at).getTime()/1000)).filter(Number.isFinite);
+      const earliest=invoiceTimes.length?Math.min(...invoiceTimes):Math.floor(Date.now()/1000)-86400;
+      bscScanCursor=await findBscBlockAt(earliest,latest);
+    }
+  }
+  if(bscScanCursor>safe)return;
+  const topics=[TRANSFER_TOPIC,null,toHexAddress(depositCfg.bep20Address)];
+  for(let cursor=bscScanCursor;cursor<=safe;cursor+=5000n) {
+    const end=cursor+4999n<safe?cursor+4999n:safe;
+    const logs=await bscRpc('eth_getLogs',[{address:depositCfg.usdtBep20Contract,fromBlock:'0x'+cursor.toString(16),toBlock:'0x'+end.toString(16),topics}]);
+    for(const log of logs||[]) {
+      const amount=rawToBigInt(log.data);const tx=log.transactionHash;const eventId=`bsc:${log.transactionHash}:${log.logIndex}`;
+      const inv=invoices.find(x=>x.network==='USDT_BEP20'&&rawToBigInt(x.expected_amount_raw)===amount);
+      if(inv) await creditMatchedInvoice(inv,{hash:tx,eventId,amount:amount.toString()});
+    }
+  }
+  bscScanCursor=safe+1n;
+}
+async function scanTonDeposits(invoices) {
+  if(!depositCfg.tonApiKey)return;
+  const tonInvoices=invoices.filter(x=>x.network==='GRAM_TON');
+  if(tonInvoices.length) {
+    const result=await tonGet('transactions',{account:depositCfg.gramAddress,limit:100,sort:'desc'});
+    for(const tx of result.transactions||[]) {
+      if(tx.description?.aborted || tx.description?.compute_ph?.success===false) continue;
+      const msg=tx.in_msg||{};
+      if(!msg.destination||!tx.account||String(msg.destination)!==String(tx.account)) continue;
+      const amount=rawToBigInt(msg.value);const hash=tx.hash||tx.transaction_id?.hash;
+      const inv=tonInvoices.find(x=>rawToBigInt(x.expected_amount_raw)===amount);
+      if(inv&&hash) await creditMatchedInvoice(inv,{hash,eventId:`ton-gram:${hash}`,amount:amount.toString()});
+    }
+  }
+  const usdtInvoices=invoices.filter(x=>x.network==='USDT_TON');
+  if(usdtInvoices.length) {
+    const result=await tonGet('jetton/transfers',{owner_address:depositCfg.tonAddress,jetton_master:depositCfg.usdtTonMaster,direction:'in',limit:100,sort:'desc'});
+    for(const tr of result.jetton_transfers||[]) {
+      if(tr.transaction_aborted)continue;
+      const amount=rawToBigInt(tr.amount);const hash=tr.transaction_hash;
+      const inv=usdtInvoices.find(x=>rawToBigInt(x.expected_amount_raw)===amount);
+      if(inv&&hash) await creditMatchedInvoice(inv,{hash,eventId:`ton-usdt:${hash}:${tr.transaction_lt||tr.query_id||''}`,amount:amount.toString()});
+    }
+  }
+}
+async function runDepositScanner() {
+  if(depositScanBusy)return;depositScanBusy=true;
+  try {
+    const {data:invoices,error}=await supabase.from('anv_deposit_invoices').select('id,telegram_id,network,expected_amount_raw,credit_anv,created_at').eq('status','pending').gt('expires_at',new Date().toISOString()).limit(500);
+    if(error)throw error;
+    await scanBep20Deposits((invoices||[]).filter(x=>x.network==='USDT_BEP20'));
+    await scanTonDeposits((invoices||[]).filter(x=>x.network!=='USDT_BEP20'));
+  } catch(error) { console.error('Automatic deposit scanner error:',error.message||error); }
+  finally {depositScanBusy=false;}
+}
+setTimeout(()=>{runDepositScanner();setInterval(runDepositScanner,30000);},8000);
+
 // ANV transaction history.
 app.get('/api/anv/history', requireMiniApp, async (req, res) => {
   try {
-    const { data, error } = await supabase
-      .from('anv_transactions')
-      .select('id, amount, transaction_type, source, description, created_at')
-      .eq('telegram_id', req.telegramUser.id)
-      .order('created_at', { ascending: false })
-      .limit(50);
-
-    if (error) throw error;
-
-    res.set('Cache-Control', 'no-store');
-
-    return res.json({
-      transactions: data || []
-    });
+    const [txResult, depositResult, swapResult, reverseResult] = await Promise.all([
+      supabase.from('anv_transactions').select('id, amount, transaction_type, source, description, created_at').eq('telegram_id', req.telegramUser.id).order('created_at',{ascending:false}).limit(50),
+      supabase.from('anv_deposit_invoices').select('id, credit_anv, network, asset, status, created_at, paid_at, transaction_hash').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30),
+      supabase.from('anv_swap_transactions').select('id, anv_amount, usdt_amount, created_at').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30),
+      supabase.from('anv_reverse_swap_transactions').select('id, usdt_amount, anv_amount, created_at').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30)
+    ]);
+    if(txResult.error)throw txResult.error;
+    const combined=[...(txResult.data||[])];
+    if(!depositResult.error) for(const x of depositResult.data||[]) if(x.status!=='paid') combined.push({id:'deposit-'+x.id,amount:x.credit_anv,transaction_type:'pending',source:'Buy ANV · '+x.network,description:'Buy ANV deposit '+x.status,created_at:x.created_at});
+    if(!swapResult.error) for(const x of swapResult.data||[]) combined.push({id:'swap-'+x.id,amount:x.anv_amount,transaction_type:'debit',source:'ANV Swap',description:`${x.anv_amount} ANV → USDT`,created_at:x.created_at});
+    combined.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+    res.set('Cache-Control','no-store');
+    return res.json({transactions:combined.slice(0,100)});
   } catch (error) {
     console.error('ANV history error:', error);
     return res.status(500).json({
