@@ -1630,14 +1630,19 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
     const exactRaw=network==='USDT_BEP20'?cents*10000000000000000n:network==='USDT_TON'?cents*10000n:BigInt(Math.round(display*1000000000));
     raw=exactRaw.toString();
     display=Number(exactRaw)/10**decimals;
-    const {data:existing,error:lookupError}=await supabase.from('anv_deposit_invoices').select('id').eq('network',network).eq('expected_amount_raw',raw).eq('status','pending').gt('expires_at',new Date().toISOString()).limit(1);
+    const {data:existing,error:lookupError}=await supabase.from('anv_deposit_invoices').select('id').eq('network',network).eq('expected_amount_raw',raw).in('status',['pending','cancelled']).gt('expires_at',new Date().toISOString()).limit(1);
     if(lookupError) throw lookupError;
-    if(existing?.length) return res.status(409).json({error:'An active order already uses this exact amount on this network. Please wait 5 minutes or choose a different amount.'});
+    if(existing?.length) return res.status(409).json({error:'An active order already uses this exact amount on this network. An active or recently cancelled order already uses this exact amount. Choose a different amount or network.'});
     const credit=usdToAnv(usdValue);
-    const {data:invoice,error}=await supabase.from('anv_deposit_invoices').insert({telegram_id:Number(req.telegramUser.id),network,asset,deposit_address:address,expected_amount_raw:raw,expected_amount_display:display,credit_anv:credit,status:'pending',expires_at:new Date(Date.now()+5*60*1000).toISOString()}).select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,expires_at').single();
+    const {data:invoice,error}=await supabase.from('anv_deposit_invoices').insert({telegram_id:Number(req.telegramUser.id),network,asset,deposit_address:address,expected_amount_raw:raw,expected_amount_display:display,credit_anv:credit,status:'pending',expires_at:new Date(Date.now()+10*60*1000).toISOString()}).select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,expires_at').single();
     if(error) throw error;
     return res.json({ok:true,invoice:{...invoice,display_amount:display,usd_value:usdValue,credit_anv:credit,decimals}});
   } catch(error) { console.error('Deposit invoice create error:',error); return res.status(500).json({error:'Could not create deposit invoice. Please try again.'}); }
+});
+
+app.post('/api/anv/deposit/cancel', requireMiniApp, async (req,res)=>{
+  try { const id=String(req.body.invoice_id||''); if(!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({error:'Invalid deposit order.'}); const {data,error}=await supabase.from('anv_deposit_invoices').update({status:'cancelled'}).eq('id',id).eq('telegram_id',Number(req.telegramUser.id)).eq('status','pending').select('id,status').maybeSingle(); if(error)throw error; return res.json({ok:true,cancelled:!!data}); }
+  catch(error){console.error('Deposit cancel error:',error);return res.status(500).json({error:'Could not cancel deposit order.'});}
 });
 
 app.get('/api/anv/deposits', requireMiniApp, async (req,res)=>{
@@ -1720,7 +1725,8 @@ async function scanTonDeposits(invoices) {
 async function runDepositScanner() {
   if(depositScanBusy)return;depositScanBusy=true;
   try {
-    const {data:invoices,error}=await supabase.from('anv_deposit_invoices').select('id,telegram_id,network,expected_amount_raw,credit_anv,created_at').eq('status','pending').gt('expires_at',new Date().toISOString()).limit(500);
+    await supabase.from('anv_deposit_invoices').update({status:'expired'}).in('status',['pending','cancelled']).lte('expires_at',new Date().toISOString());
+    const {data:invoices,error}=await supabase.from('anv_deposit_invoices').select('id,telegram_id,network,expected_amount_raw,credit_anv,created_at').in('status',['pending','cancelled']).gt('expires_at',new Date().toISOString()).limit(500);
     if(error)throw error;
     await scanBep20Deposits((invoices||[]).filter(x=>x.network==='USDT_BEP20'));
     await scanTonDeposits((invoices||[]).filter(x=>x.network!=='USDT_BEP20'));
