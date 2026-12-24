@@ -580,12 +580,13 @@ app.get('/api/monetag/postback', async (req, res) => {
     }
 
     if (session.purpose === 'mining_start') {
-      const rewardEventType = String(reward_event_type || '');
+      // START MINING is allowed only after Monetag confirms a VALUED impression.
+      // A non_valued impression must never create a consumable start-verification row.
       if (
         eventType !== 'impression' ||
-        !['valued', 'non_valued'].includes(rewardEventType)
+        String(reward_event_type || '') !== 'valued'
       ) {
-        return res.status(200).send('IGNORED_MINING_START_EVENT');
+        return res.status(200).send('IGNORED_NON_VALUED_MINING_START');
       }
 
       const { error: startAdError } = await supabase
@@ -603,11 +604,7 @@ app.get('/api/monetag/postback', async (req, res) => {
         return res.sendStatus(500);
       }
 
-      return res.status(200).send(
-        rewardEventType === 'valued'
-          ? 'OK_MINING_START_VALUED'
-          : 'OK_MINING_START_NON_VALUED'
-      );
+      return res.status(200).send('OK_MINING_START_VALUED');
     }
 
     // Every reward-bearing or mining-claim ad still requires Monetag valued.
