@@ -2149,6 +2149,53 @@ Tap below to open ANV VERSE and start your journey! 💙`;
     .catch(error => console.error('Background /start user save error:', error));
 });
 
+// Admin-only Telegram commands for the same maintenance flag used by the Mini App.
+async function setMaintenanceModeFromBot(ctx, enabled) {
+  if (Number(ctx.from?.id) !== cfg.adminId) {
+    return ctx.reply('Not authorized.');
+  }
+
+  try {
+    const { error } = await supabase
+      .from('anv_settings')
+      .upsert(
+        { setting_key: 'maintenance_mode', setting_value: enabled ? '1' : '0' },
+        { onConflict: 'setting_key' }
+      );
+    if (error) throw error;
+
+    // Immediately synchronize both the API guard and admin panel cache.
+    maintenanceModeCache = { value: enabled, time: Date.now() };
+    return ctx.reply(
+      enabled
+        ? '🛠️ ANV VERSE maintenance mode is ON. Normal users are blocked; your ADMIN_ID can still access the app.'
+        : '✅ ANV VERSE maintenance mode is OFF. Normal users can access the app again.'
+    );
+  } catch (error) {
+    console.error('Telegram maintenance command error:', error);
+    return ctx.reply('Could not update maintenance mode. Please check the Supabase anv_settings table.');
+  }
+}
+
+bot.command('maintenance_on', (ctx) => setMaintenanceModeFromBot(ctx, true));
+bot.command('maintenance_off', (ctx) => setMaintenanceModeFromBot(ctx, false));
+bot.command('maintenance_status', async (ctx) => {
+  if (Number(ctx.from?.id) !== cfg.adminId) {
+    return ctx.reply('Not authorized.');
+  }
+  try {
+    const enabled = await getMaintenanceMode(true);
+    return ctx.reply(
+      enabled
+        ? '🟠 Maintenance status: ON — normal users are blocked.'
+        : '🟢 Maintenance status: OFF — app is open to everyone.'
+    );
+  } catch (error) {
+    console.error('Telegram maintenance status error:', error);
+    return ctx.reply('Could not read maintenance status from Supabase.');
+  }
+});
+
 bot.command('id', (ctx) => {
   return ctx.reply(`Your Telegram ID: ${ctx.from.id}`);
 });
