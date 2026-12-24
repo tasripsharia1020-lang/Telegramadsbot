@@ -1639,7 +1639,7 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
     display=Number(uniqueRaw)/10**decimals;
     // ANV credit is based on the requested USD value, not the attribution suffix.
     const credit=usdToAnv(usdValue);
-    const {data:invoice,error}=await supabase.from('anv_deposit_invoices').insert({telegram_id:Number(req.telegramUser.id),network,asset,deposit_address:address,expected_amount_raw:raw,expected_amount_display:display,credit_anv:credit,status:'pending',expires_at:new Date(Date.now()+24*60*60*1000).toISOString()}).select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,expires_at').single();
+    const {data:invoice,error}=await supabase.from('anv_deposit_invoices').insert({telegram_id:Number(req.telegramUser.id),network,asset,deposit_address:address,expected_amount_raw:raw,expected_amount_display:display,credit_anv:credit,status:'pending',expires_at:new Date(Date.now()+30*60*1000).toISOString()}).select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,expires_at').single();
     if(error) throw error;
     return res.json({ok:true,invoice:{...invoice,display_amount:display,usd_value:usdValue,credit_anv:credit,decimals}});
   } catch(error) { console.error('Deposit invoice create error:',error); return res.status(500).json({error:'Could not create deposit invoice. Please try again.'}); }
@@ -1737,11 +1737,10 @@ setTimeout(()=>{runDepositScanner();setInterval(runDepositScanner,30000);},8000)
 // ANV transaction history.
 app.get('/api/anv/history', requireMiniApp, async (req, res) => {
   try {
-    const [txResult, depositResult, swapResult, reverseResult] = await Promise.all([
+    const [txResult, depositResult, swapResult] = await Promise.all([
       supabase.from('anv_transactions').select('id, amount, transaction_type, source, description, created_at').eq('telegram_id', req.telegramUser.id).order('created_at',{ascending:false}).limit(50),
       supabase.from('anv_deposit_invoices').select('id, credit_anv, network, asset, status, created_at, paid_at, transaction_hash').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30),
-      supabase.from('anv_swap_transactions').select('id, anv_amount, usdt_amount, created_at').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30),
-      supabase.from('anv_reverse_swap_transactions').select('id, usdt_amount, anv_amount, created_at').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30)
+      supabase.from('anv_swap_transactions').select('id, anv_amount, usdt_amount, created_at').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30)
     ]);
     if(txResult.error)throw txResult.error;
     const combined=[...(txResult.data||[])];
