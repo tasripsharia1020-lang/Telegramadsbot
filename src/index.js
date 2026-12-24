@@ -357,7 +357,7 @@ app.post('/api/monetag/session', requireMiniApp, async (req, res) => {
       ? 'mining'
       : requestedPurpose;
 
-    if (!['reward', 'popup_reward', 'mining', 'mining_start'].includes(purpose)) {
+    if (!['reward', 'mining', 'mining_start'].includes(purpose)) {
       return res.status(400).json({ error: 'Invalid ad purpose.' });
     }
 
@@ -566,13 +566,6 @@ app.get('/api/monetag/postback', async (req, res) => {
     const eventType = String(event_type || '');
 
     if (
-      session.purpose === 'popup_reward' &&
-      !['impression', 'click'].includes(eventType)
-    ) {
-      return res.status(200).send('IGNORED_POPUP_EVENT');
-    }
-
-    if (
       (session.purpose === 'reward' || !session.purpose) &&
       eventType !== 'impression'
     ) {
@@ -655,12 +648,12 @@ app.get('/api/monetag/postback', async (req, res) => {
       return res.status(200).send('OK');
     }
 
+    // Only Rewarded Interstitial sessions can credit task ANV.
+    // Rewarded Popup is deliberately disabled.
     const rpcName =
-      session.purpose === 'popup_reward'
-        ? 'anv_credit_monetag_popup_reward'
-        : session.purpose === 'reward' || !session.purpose
-          ? 'anv_credit_monetag_reward'
-          : null;
+      session.purpose === 'reward' || !session.purpose
+        ? 'anv_credit_monetag_reward'
+        : null;
 
     if (!rpcName) {
       return res.status(200).send('UNSUPPORTED_PURPOSE');
