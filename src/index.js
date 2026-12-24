@@ -1649,7 +1649,10 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
       // New frontend sends GRAM units. Legacy callers may still send usd_amount.
       usd=req.body.amount!=null?entered*gramPrice:entered;
     }
-    if(!Number.isFinite(usd)||usd<0.10||usd>10000) return res.status(400).json({error:'Minimum deposit is $0.10 USD equivalent.'});
+    const minPaymentUnits=network==='GRAM_TON'&&req.body.amount!=null?0.1:0.1;
+    if(!Number.isFinite(entered)||entered<minPaymentUnits||!Number.isFinite(usd)||usd<=0||usd>10000) {
+      return res.status(400).json({error:network==='GRAM_TON'?'Minimum deposit is 0.1 GRAM.':'Minimum deposit is 0.1 USDT.'});
+    }
     if (network==='USDT_BEP20'&&!depositCfg.bscRpc) return res.status(503).json({error:'BEP20 automatic verification is not configured on the server.'});
     if (network!=='USDT_BEP20'&&!depositCfg.tonApiKey) return res.status(503).json({error:'TON automatic verification is not configured on the server.'});
     let asset, address, decimals, display, raw, usdValue=usd;
