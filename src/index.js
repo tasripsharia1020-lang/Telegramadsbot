@@ -153,7 +153,30 @@ function verifyTelegramInitData(initData) {
   }
 }
 
-function requireMiniApp(req, res, next) {
+// Maintenance mode is stored in the existing anv_settings table.
+// A short cache avoids adding a Supabase read to every API request.
+let maintenanceModeCache = { value: false, time: 0 };
+const MAINTENANCE_CACHE_TTL = 3000;
+
+async function getMaintenanceMode(force = false) {
+  if (!force && Date.now() - maintenanceModeCache.time < MAINTENANCE_CACHE_TTL) {
+    return maintenanceModeCache.value;
+  }
+  const { data, error } = await supabase
+    .from('anv_settings')
+    .select('setting_value')
+    .eq('setting_key', 'maintenance_mode')
+    .maybeSingle();
+  if (error) throw error;
+  const value = String(data?.setting_value ?? '0').trim().toLowerCase();
+  maintenanceModeCache = {
+    value: ['1', 'true', 'on', 'yes'].includes(value),
+    time: Date.now()
+  };
+  return maintenanceModeCache.value;
+}
+
+async function requireMiniApp(req, res, next) {
   const user = verifyTelegramInitData(
     req.headers['x-telegram-init-data']
   );
@@ -165,6 +188,26 @@ function requireMiniApp(req, res, next) {
   }
 
   req.telegramUser = user;
+
+  // The configured ADMIN_ID always bypasses maintenance mode.
+  if (Number(user.id) !== cfg.adminId) {
+    try {
+      if (await getMaintenanceMode()) {
+        res.set('Cache-Control', 'no-store');
+        return res.status(503).json({
+          maintenance: true,
+          error: 'ANV VERSE is under maintenance. Please check back soon.'
+        });
+      }
+    } catch (error) {
+      console.error('Maintenance status check failed:', error);
+      return res.status(503).json({
+        maintenance: true,
+        error: 'ANV VERSE is temporarily unavailable. Please try again soon.'
+      });
+    }
+  }
+
   next();
 }
 
@@ -705,6 +748,37 @@ function requireAdmin(req, res, next) {
   if (Number(req.telegramUser?.id) !== cfg.adminId) return res.status(403).json({ error: 'Admin access only.' });
   next();
 }
+
+// Admin-only maintenance controls. Uses the existing anv_settings table.
+app.get('/api/admin/maintenance', requireMiniApp, requireAdmin, async (req, res) => {
+  try {
+    const enabled = await getMaintenanceMode(true);
+    res.set('Cache-Control', 'no-store');
+    return res.json({ enabled });
+  } catch (error) {
+    console.error('Maintenance status load error:', error);
+    return res.status(500).json({ error: 'Could not load maintenance status.' });
+  }
+});
+
+app.post('/api/admin/maintenance', requireMiniApp, requireAdmin, async (req, res) => {
+  try {
+    const enabled = req.body?.enabled === true;
+    const { error } = await supabase
+      .from('anv_settings')
+      .upsert(
+        { setting_key: 'maintenance_mode', setting_value: enabled ? '1' : '0' },
+        { onConflict: 'setting_key' }
+      );
+    if (error) throw error;
+    maintenanceModeCache = { value: enabled, time: Date.now() };
+    res.set('Cache-Control', 'no-store');
+    return res.json({ ok: true, enabled });
+  } catch (error) {
+    console.error('Maintenance mode update error:', error);
+    return res.status(500).json({ error: 'Could not update maintenance mode.' });
+  }
+});
 
 app.get('/api/special-tasks', requireMiniApp, async (req, res) => {
   try {
