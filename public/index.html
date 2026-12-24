@@ -540,7 +540,7 @@ function showAdVerificationHelp(retry){
  wrap.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(2,7,22,.88);display:flex;align-items:center;justify-content:center;padding:22px';
  const card=document.createElement('div');card.style.cssText='width:100%;max-width:360px;background:linear-gradient(145deg,#0b1d43,#160d36);border:1px solid #6d55d9;border-radius:20px;padding:24px;text-align:center;color:#fff;box-shadow:0 18px 60px #0009';
  const h=document.createElement('h3');h.textContent='Ad verification pending';h.style.cssText='margin:0 0 10px;font-size:20px';
- const p=document.createElement('p');p.textContent='Your ad has not been verified yet. No reward was added and your mining action was not completed. Please watch the ad again and wait for verification.';p.style.cssText='color:#c8d5ef;line-height:1.55;font-size:14px;margin:0 0 20px';
+ const p=document.createElement('p');p.textContent='Monetag has not confirmed a valid rewarded impression yet. No ANV was added and your mining action was not completed. Clicking the ad and returning early does not count as a verified reward. Please watch the ad again and wait for verification.';p.style.cssText='color:#c8d5ef;line-height:1.55;font-size:14px;margin:0 0 20px';
  const btn=document.createElement('button');btn.textContent='WATCH AD AGAIN';btn.style.cssText='width:100%;border:0;border-radius:12px;padding:14px;background:linear-gradient(90deg,#287cff,#8b42ff);color:#fff;font-weight:800;font-size:14px';
  btn.onclick=()=>{wrap.remove();if(typeof retry==='function')retry()};
  const close=document.createElement('button');close.textContent='CLOSE';close.style.cssText='margin-top:10px;width:100%;border:1px solid #52658c;border-radius:12px;padding:11px;background:transparent;color:#dce7ff;font-weight:700';
@@ -654,14 +654,14 @@ async function loadAdStatus(){
   await createAndShowRewardedAd('reward');
   button.textContent='VERIFYING REWARD...';
   let verified=false;
-  for(let i=0;i<20;i++){
+  for(let i=0;i<30;i++){
    await wait(1000);
    const status=await api('/api/ads/status');adStatus=status;
    if(Number(status.reward_ads_watched??0)>before){verified=true;break}
    if(Number(status.remaining||0)<=0)break;
   }
   if(verified){toast('Verified! +5 ANV credited.');await loadAll()}
-  else{toast('Monetag server verification is still pending. No unverified ANV was added.');await loadAdStatus()}
+  else{showAdVerificationHelp(()=>watchRewardedAd());await loadAdStatus()}
  }catch(e){showAdVerificationHelp(()=>watchRewardedAd());await loadAdStatus()}
  finally{await loadAdStatus()}
 }
