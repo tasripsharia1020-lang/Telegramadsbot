@@ -1609,6 +1609,19 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
     const usd=Number(req.body.usd_amount);
     if (!['GRAM_TON','USDT_TON','USDT_BEP20'].includes(network)) return res.status(400).json({error:'Choose a supported deposit network.'});
     if (!Number.isFinite(usd)||usd<0.10||usd>10000) return res.status(400).json({error:'Minimum deposit is $0.10 USDT equivalent.'});
+    // Re-open this user's still-active order on the selected network instead of
+    // attempting to create a duplicate invoice (the entered amount is ignored).
+    const nowIso=new Date().toISOString();
+    const {data:ownOrders,error:ownLookupError}=await supabase.from('anv_deposit_invoices')
+      .select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,status,expires_at')
+      .eq('telegram_id',Number(req.telegramUser.id)).eq('network',network).eq('status','pending')
+      .gt('expires_at',nowIso).order('created_at',{ascending:false}).limit(1);
+    if(ownLookupError) throw ownLookupError;
+    if(ownOrders?.length) {
+      const existingOrder=ownOrders[0];
+      const decimals=network==='USDT_BEP20'?18:network==='USDT_TON'?6:9;
+      return res.json({ok:true,reused:true,invoice:{...existingOrder,display_amount:Number(existingOrder.expected_amount_display),usd_value:Number(existingOrder.credit_anv)/2000,credit_anv:existingOrder.credit_anv,decimals}});
+    }
     if (network==='USDT_BEP20'&&!depositCfg.bscRpc) return res.status(503).json({error:'BEP20 automatic verification is not configured on the server.'});
     if (network!=='USDT_BEP20'&&!depositCfg.tonApiKey) return res.status(503).json({error:'TON automatic verification is not configured on the server.'});
     let asset, address, decimals, display, raw, usdValue=usd;
@@ -1617,22 +1630,41 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
     else if(network==='USDT_TON') { asset='USDT';address=depositCfg.tonAddress;decimals=6;display=usd; }
     else {
       asset='GRAM';address=depositCfg.gramAddress;decimals=9;
-      const priceRes=await fetch('https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd',{signal:AbortSignal.timeout(12000)});
-      if(!priceRes.ok) throw new Error('Could not retrieve live GRAM/TON price');
-      const price=Number((await priceRes.json())?.['the-open-network']?.usd);
-      if(!Number.isFinite(price)||price<=0) throw new Error('Live GRAM/TON price unavailable');
+      let price=0;
+      try {
+        const priceRes=await fetch('https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd',{signal:AbortSignal.timeout(10000)});
+        if(priceRes.ok) price=Number((await priceRes.json())?.['the-open-network']?.usd)||0;
+      } catch(priceError) { console.warn('Primary GRAM price source unavailable:',priceError.message); }
+      if(!Number.isFinite(price)||price<=0) {
+        try {
+          const fallbackRes=await fetch('https://api.coinpaprika.com/v1/tickers/toncoin-the-open-network?quotes=USD',{signal:AbortSignal.timeout(10000)});
+          if(fallbackRes.ok) price=Number((await fallbackRes.json())?.quotes?.USD?.price)||0;
+        } catch(priceError) { console.warn('Fallback GRAM price source unavailable:',priceError.message); }
+      }
+      if(!Number.isFinite(price)||price<=0) return res.status(503).json({error:'Live GRAM price is temporarily unavailable. Please try again shortly.'});
       display=usd/price;
     }
-    // Keep USDT payment amounts exactly equal to the amount selected by the user.
-    // Since deposits share a receiving address, prevent another active invoice
-    // for the same network + exact amount until this short order expires.
+    // Keep the selected amount exact unless that exact network/amount was
+    // already used by a still-live or cancelled invoice. On a retry, add only
+    // the smallest practical 0.000001-unit suffix (0.000001 GRAM for GRAM).
+    // Cancelled invoices are NOT scanned/credited; they only reserve their old
+    // amount so a late transfer cannot be mistaken for the replacement order.
     const cents=BigInt(Math.round(usd*100));
-    const exactRaw=network==='USDT_BEP20'?cents*10000000000000000n:network==='USDT_TON'?cents*10000n:BigInt(Math.round(display*1000000000));
-    raw=exactRaw.toString();
-    display=Number(exactRaw)/10**decimals;
-    const {data:existing,error:lookupError}=await supabase.from('anv_deposit_invoices').select('id').eq('network',network).eq('expected_amount_raw',raw).in('status',['pending','cancelled']).gt('expires_at',new Date().toISOString()).limit(1);
-    if(lookupError) throw lookupError;
-    if(existing?.length) return res.status(409).json({error:'An active order already uses this exact amount on this network. An active or recently cancelled order already uses this exact amount. Choose a different amount or network.'});
+    const baseRaw=network==='USDT_BEP20'?cents*10000000000000000n:network==='USDT_TON'?cents*10000n:BigInt(Math.round(display*1000000000));
+    const suffixStep=network==='USDT_BEP20'?1000000000000n:network==='USDT_TON'?1n:1000n;
+    let uniqueRaw=baseRaw;
+    let amountAvailable=false;
+    for(let attempt=0;attempt<1000;attempt++) {
+      const candidate=baseRaw+suffixStep*BigInt(attempt);
+      const {data:matches,error:matchError}=await supabase.from('anv_deposit_invoices').select('id')
+        .eq('network',network).eq('expected_amount_raw',candidate.toString())
+        .in('status',['pending','cancelled']).gt('expires_at',new Date().toISOString()).limit(1);
+      if(matchError) throw matchError;
+      if(!matches?.length) { uniqueRaw=candidate; amountAvailable=true; break; }
+    }
+    if(!amountAvailable) return res.status(409).json({error:'Could not reserve a unique payment amount on this network. Please try again.'});
+    raw=uniqueRaw.toString();
+    display=Number(uniqueRaw)/10**decimals;
     const credit=usdToAnv(usdValue);
     const {data:invoice,error}=await supabase.from('anv_deposit_invoices').insert({telegram_id:Number(req.telegramUser.id),network,asset,deposit_address:address,expected_amount_raw:raw,expected_amount_display:display,credit_anv:credit,status:'pending',expires_at:new Date(Date.now()+10*60*1000).toISOString()}).select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,expires_at').single();
     if(error) throw error;
@@ -1641,7 +1673,7 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
 });
 
 app.post('/api/anv/deposit/cancel', requireMiniApp, async (req,res)=>{
-  try { const id=String(req.body.invoice_id||''); if(!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({error:'Invalid deposit order.'}); const {data,error}=await supabase.from('anv_deposit_invoices').update({status:'cancelled'}).eq('id',id).eq('telegram_id',Number(req.telegramUser.id)).eq('status','pending').select('id,status').maybeSingle(); if(error)throw error; return res.json({ok:true,cancelled:!!data}); }
+  try { const id=String(req.body.invoice_id||''); if(!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({error:'Invalid deposit order.'}); const nextStatus=String(req.body.reason||'')==='expired'?'expired':'cancelled'; const {data,error}=await supabase.from('anv_deposit_invoices').update({status:nextStatus}).eq('id',id).eq('telegram_id',Number(req.telegramUser.id)).eq('status','pending').select('id,status').maybeSingle(); if(error)throw error; return res.json({ok:true,cancelled:!!data,status:data?.status||null}); }
   catch(error){console.error('Deposit cancel error:',error);return res.status(500).json({error:'Could not cancel deposit order.'});}
 });
 
@@ -1725,8 +1757,8 @@ async function scanTonDeposits(invoices) {
 async function runDepositScanner() {
   if(depositScanBusy)return;depositScanBusy=true;
   try {
-    await supabase.from('anv_deposit_invoices').update({status:'expired'}).in('status',['pending','cancelled']).lte('expires_at',new Date().toISOString());
-    const {data:invoices,error}=await supabase.from('anv_deposit_invoices').select('id,telegram_id,network,expected_amount_raw,credit_anv,created_at').in('status',['pending','cancelled']).gt('expires_at',new Date().toISOString()).limit(500);
+    await supabase.from('anv_deposit_invoices').update({status:'expired'}).eq('status','pending').lte('expires_at',new Date().toISOString());
+    const {data:invoices,error}=await supabase.from('anv_deposit_invoices').select('id,telegram_id,network,expected_amount_raw,credit_anv,created_at').eq('status','pending').gt('expires_at',new Date().toISOString()).limit(500);
     if(error)throw error;
     await scanBep20Deposits((invoices||[]).filter(x=>x.network==='USDT_BEP20'));
     await scanTonDeposits((invoices||[]).filter(x=>x.network!=='USDT_BEP20'));
@@ -1745,7 +1777,7 @@ app.get('/api/anv/history', requireMiniApp, async (req, res) => {
     ]);
     if(txResult.error)throw txResult.error;
     const combined=[...(txResult.data||[])];
-    if(!depositResult.error) for(const x of depositResult.data||[]) if(x.status!=='paid') combined.push({id:'deposit-'+x.id,amount:x.credit_anv,transaction_type:'pending',source:'Buy ANV · '+x.network,description:'Buy ANV deposit '+x.status,created_at:x.created_at});
+    if(!depositResult.error) for(const x of depositResult.data||[]) if(x.status!=='paid') combined.push({id:'deposit-'+x.id,amount:x.credit_anv,transaction_type:x.status==='pending'?'pending':x.status==='cancelled'?'cancelled':'expired',source:'Buy ANV · '+x.network,description:'Buy ANV deposit '+x.status,created_at:x.created_at});
     if(!swapResult.error) for(const x of swapResult.data||[]) combined.push({id:'swap-'+x.id,amount:x.anv_amount,transaction_type:'debit',source:'ANV Swap',description:`${x.anv_amount} ANV → USDT`,created_at:x.created_at});
     combined.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
     res.set('Cache-Control','no-store');
