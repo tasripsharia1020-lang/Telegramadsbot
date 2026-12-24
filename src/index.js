@@ -1649,8 +1649,10 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
       // New frontend sends GRAM units. Legacy callers may still send usd_amount.
       usd=req.body.amount!=null?entered*gramPrice:entered;
     }
-    const minPaymentUnits=network==='GRAM_TON'&&req.body.amount!=null?0.1:0.1;
-    if(!Number.isFinite(entered)||entered<minPaymentUnits||!Number.isFinite(usd)||usd<=0||usd>10000) {
+    // Enforce the minimum in the currency the user actually enters:
+    // 0.1 GRAM for GRAM TON, and 0.1 USDT for either USDT network.
+    const minimumPaymentAmount = 0.1;
+    if(!Number.isFinite(entered)||entered<minimumPaymentAmount||!Number.isFinite(usd)||usd<=0||usd>10000) {
       return res.status(400).json({error:network==='GRAM_TON'?'Minimum deposit is 0.1 GRAM.':'Minimum deposit is 0.1 USDT.'});
     }
     if (network==='USDT_BEP20'&&!depositCfg.bscRpc) return res.status(503).json({error:'BEP20 automatic verification is not configured on the server.'});
@@ -1702,6 +1704,22 @@ app.get('/api/anv/deposits', requireMiniApp, async (req,res)=>{
 });
 
 async function creditMatchedInvoice(invoice,event) {
+  // Fail closed: a blockchain payment must have a verifiable timestamp at or
+  // after this invoice was created. Never match an older wallet transaction.
+  const invoiceCreatedAt=Date.parse(invoice?.created_at||'');
+  const paymentTime=Number(event?.timestamp);
+  if(!Number.isFinite(invoiceCreatedAt)||invoiceCreatedAt<=0||!Number.isFinite(paymentTime)||paymentTime<=0) {
+    console.warn('Deposit ignored: missing/invalid invoice or blockchain timestamp',invoice?.id,event?.eventId);
+    return;
+  }
+  if(paymentTime*1000 < invoiceCreatedAt) {
+    console.warn('Deposit ignored: transaction predates invoice',invoice?.id,event?.eventId);
+    return;
+  }
+  if(!event.hash||!event.eventId||rawToBigInt(event.amount)<=0n||rawToBigInt(event.amount)!==rawToBigInt(invoice.expected_amount_raw)) {
+    console.warn('Deposit ignored: transaction identity or exact amount mismatch',invoice?.id,event?.eventId);
+    return;
+  }
   const {data,error}=await supabase.rpc('anv_credit_deposit_invoice',{p_invoice_id:invoice.id,p_transaction_hash:String(event.hash),p_blockchain_event_id:String(event.eventId),p_received_amount_raw:String(event.amount)});
   if(error) throw error;
   if(data?.ok && !data.already_paid) {
@@ -1740,10 +1758,18 @@ async function scanBep20Deposits(invoices) {
   for(let cursor=bscScanCursor;cursor<=safe;cursor+=5000n) {
     const end=cursor+4999n<safe?cursor+4999n:safe;
     const logs=await bscRpc('eth_getLogs',[{address:depositCfg.usdtBep20Contract,fromBlock:'0x'+cursor.toString(16),toBlock:'0x'+end.toString(16),topics}]);
+    const blockTimes=new Map();
     for(const log of logs||[]) {
       const amount=rawToBigInt(log.data);const tx=log.transactionHash;const eventId=`bsc:${log.transactionHash}:${log.logIndex}`;
-      const inv=invoices.find(x=>x.network==='USDT_BEP20'&&rawToBigInt(x.expected_amount_raw)===amount);
-      if(inv) await creditMatchedInvoice(inv,{hash:tx,eventId,amount:amount.toString()});
+      const inv=invoices.find(x=>x.network==='USDT_BEP20'&&rawToBigInt(x.expected_amount_raw)===amount&&Number.isFinite(Date.parse(x.created_at||'')));
+      if(!inv) continue;
+      const blockNumber=String(log.blockNumber||'');
+      if(!blockTimes.has(blockNumber)) {
+        const block=await bscRpc('eth_getBlockByNumber',[blockNumber,false]);
+        blockTimes.set(blockNumber,block?.timestamp?Number(BigInt(block.timestamp)):null);
+      }
+      const timestamp=blockTimes.get(blockNumber);
+      if(Number.isFinite(timestamp)&&timestamp>0) await creditMatchedInvoice(inv,{hash:tx,eventId,amount:amount.toString(),timestamp});
     }
   }
   bscScanCursor=safe+1n;
@@ -1756,10 +1782,11 @@ async function scanTonDeposits(invoices) {
     for(const tx of result.transactions||[]) {
       if(tx.description?.aborted || tx.description?.compute_ph?.success===false) continue;
       const msg=tx.in_msg||{};
-      if(!msg.destination||!tx.account||String(msg.destination)!==String(tx.account)) continue;
+      if(!msg.source||!msg.destination||!tx.account||String(msg.destination)!==String(tx.account)) continue;
+      const timestamp=Number(tx.utime);if(!Number.isFinite(timestamp)||timestamp<=0)continue;
       const amount=rawToBigInt(msg.value);const hash=tx.hash||tx.transaction_id?.hash;
-      const inv=tonInvoices.find(x=>rawToBigInt(x.expected_amount_raw)===amount);
-      if(inv&&hash) await creditMatchedInvoice(inv,{hash,eventId:`ton-gram:${hash}`,amount:amount.toString()});
+      const inv=tonInvoices.find(x=>rawToBigInt(x.expected_amount_raw)===amount&&timestamp*1000>=Date.parse(x.created_at||''));
+      if(inv&&hash) await creditMatchedInvoice(inv,{hash,eventId:`ton-gram:${hash}`,amount:amount.toString(),timestamp});
     }
   }
   const usdtInvoices=invoices.filter(x=>x.network==='USDT_TON');
@@ -1767,9 +1794,11 @@ async function scanTonDeposits(invoices) {
     const result=await tonGet('jetton/transfers',{owner_address:depositCfg.tonAddress,jetton_master:depositCfg.usdtTonMaster,direction:'in',limit:100,sort:'desc'});
     for(const tr of result.jetton_transfers||[]) {
       if(tr.transaction_aborted)continue;
+      const timestamp=Number(tr.transaction_now??tr.transaction_utime??tr.utime);
+      if(!Number.isFinite(timestamp)||timestamp<=0)continue;
       const amount=rawToBigInt(tr.amount);const hash=tr.transaction_hash;
-      const inv=usdtInvoices.find(x=>rawToBigInt(x.expected_amount_raw)===amount);
-      if(inv&&hash) await creditMatchedInvoice(inv,{hash,eventId:`ton-usdt:${hash}:${tr.transaction_lt||tr.query_id||''}`,amount:amount.toString()});
+      const inv=usdtInvoices.find(x=>rawToBigInt(x.expected_amount_raw)===amount&&timestamp*1000>=Date.parse(x.created_at||''));
+      if(inv&&hash) await creditMatchedInvoice(inv,{hash,eventId:`ton-usdt:${hash}:${tr.transaction_lt||tr.query_id||''}`,amount:amount.toString(),timestamp});
     }
   }
 }
