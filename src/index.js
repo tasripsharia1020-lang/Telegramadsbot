@@ -1623,23 +1623,18 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
       if(!Number.isFinite(price)||price<=0) throw new Error('Live GRAM/TON price unavailable');
       display=usd/price;
     }
-    // Build raw token units with integer arithmetic. BSC USDT uses 18 decimals,
-    // so converting through Number would lose precision and break exact matching.
-    const unit=decimals===18?1000000000000n:1n;
+    // Keep USDT payment amounts exactly equal to the amount selected by the user.
+    // Since deposits share a receiving address, prevent another active invoice
+    // for the same network + exact amount until this short order expires.
     const cents=BigInt(Math.round(usd*100));
-    const base=network==='USDT_BEP20'?cents*10000000000000000n:network==='USDT_TON'?cents*10000n:BigInt(Math.round(display*1000000000));
-    let uniqueRaw=base;
-    for(let i=0;i<100;i++) {
-      uniqueRaw=base+BigInt(Math.floor(Math.random()*900)+100)*unit;
-      const {data:existing,error:lookupError}=await supabase.from('anv_deposit_invoices').select('id').eq('network',network).eq('expected_amount_raw',uniqueRaw.toString()).eq('status','pending').limit(1);
-      if(lookupError) throw lookupError;
-      if(!existing?.length) break;
-    }
-    raw=uniqueRaw.toString();
-    display=Number(uniqueRaw)/10**decimals;
-    // ANV credit is based on the requested USD value, not the attribution suffix.
+    const exactRaw=network==='USDT_BEP20'?cents*10000000000000000n:network==='USDT_TON'?cents*10000n:BigInt(Math.round(display*1000000000));
+    raw=exactRaw.toString();
+    display=Number(exactRaw)/10**decimals;
+    const {data:existing,error:lookupError}=await supabase.from('anv_deposit_invoices').select('id').eq('network',network).eq('expected_amount_raw',raw).eq('status','pending').gt('expires_at',new Date().toISOString()).limit(1);
+    if(lookupError) throw lookupError;
+    if(existing?.length) return res.status(409).json({error:'An active order already uses this exact amount on this network. Please wait 5 minutes or choose a different amount.'});
     const credit=usdToAnv(usdValue);
-    const {data:invoice,error}=await supabase.from('anv_deposit_invoices').insert({telegram_id:Number(req.telegramUser.id),network,asset,deposit_address:address,expected_amount_raw:raw,expected_amount_display:display,credit_anv:credit,status:'pending',expires_at:new Date(Date.now()+30*60*1000).toISOString()}).select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,expires_at').single();
+    const {data:invoice,error}=await supabase.from('anv_deposit_invoices').insert({telegram_id:Number(req.telegramUser.id),network,asset,deposit_address:address,expected_amount_raw:raw,expected_amount_display:display,credit_anv:credit,status:'pending',expires_at:new Date(Date.now()+5*60*1000).toISOString()}).select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,expires_at').single();
     if(error) throw error;
     return res.json({ok:true,invoice:{...invoice,display_amount:display,usd_value:usdValue,credit_anv:credit,decimals}});
   } catch(error) { console.error('Deposit invoice create error:',error); return res.status(500).json({error:'Could not create deposit invoice. Please try again.'}); }
