@@ -1583,6 +1583,25 @@ async function bscRpc(method, params = []) {
 }
 function rawToBigInt(v) { try { return BigInt(String(v || '0')); } catch { return 0n; } }
 function usdToAnv(usd) { return Math.floor(Number(usd) * 2000); }
+async function getGramUsdPrice() {
+  let price=0;
+  try {
+    const r=await fetch('https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd',{signal:AbortSignal.timeout(10000)});
+    if(r.ok) price=Number((await r.json())?.['the-open-network']?.usd)||0;
+  } catch(e) { console.warn('CoinGecko GRAM price unavailable:',e.message); }
+  if(!Number.isFinite(price)||price<=0) {
+    try {
+      const r=await fetch('https://api.coinpaprika.com/v1/tickers/toncoin-the-open-network?quotes=USD',{signal:AbortSignal.timeout(10000)});
+      if(r.ok) price=Number((await r.json())?.quotes?.USD?.price)||0;
+    } catch(e) { console.warn('CoinPaprika GRAM price unavailable:',e.message); }
+  }
+  if(!Number.isFinite(price)||price<=0) throw new Error('Live GRAM price is temporarily unavailable. Please try again shortly.');
+  return price;
+}
+app.get('/api/anv/deposit/rate', requireMiniApp, async (req,res)=>{
+  try { const network=String(req.query.network||'').toUpperCase(); if(network!=='GRAM_TON')return res.status(400).json({error:'Unsupported rate request.'}); const gram_usd_price=await getGramUsdPrice(); res.set('Cache-Control','no-store'); return res.json({gram_usd_price,gram_per_anv:0.0005/gram_usd_price}); }
+  catch(e){return res.status(503).json({error:e.message||'Live GRAM price is temporarily unavailable.'});}
+});
 function toHexAddress(address) { return '0x' + String(address).toLowerCase().replace(/^0x/, '').padStart(64, '0'); }
 
 app.post('/api/anv/swap/reverse', requireMiniApp, async (req, res) => {
@@ -1606,10 +1625,10 @@ app.post('/api/anv/swap/reverse', requireMiniApp, async (req, res) => {
 app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
   try {
     const network=String(req.body.network||'').toUpperCase();
-    const usd=Number(req.body.usd_amount);
     if (!['GRAM_TON','USDT_TON','USDT_BEP20'].includes(network)) return res.status(400).json({error:'Choose a supported deposit network.'});
-    if (!Number.isFinite(usd)||usd<0.10||usd>10000) return res.status(400).json({error:'Minimum deposit is $0.10 USDT equivalent.'});
-    // Re-open this user's still-active order on the selected network instead of
+    // Re-open this user's still-active order on the selected network before
+    // validating the amount field. A blank/new amount must not block reopening.
+    //
     // attempting to create a duplicate invoice (the entered amount is ignored).
     const nowIso=new Date().toISOString();
     const {data:ownOrders,error:ownLookupError}=await supabase.from('anv_deposit_invoices')
@@ -1622,27 +1641,24 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
       const decimals=network==='USDT_BEP20'?18:network==='USDT_TON'?6:9;
       return res.json({ok:true,reused:true,invoice:{...existingOrder,display_amount:Number(existingOrder.expected_amount_display),usd_value:Number(existingOrder.credit_anv)/2000,credit_anv:existingOrder.credit_anv,decimals}});
     }
+    const entered=Number(req.body.amount ?? req.body.usd_amount);
+    if(!Number.isFinite(entered)||entered<=0) return res.status(400).json({error:'Enter the amount you want to pay.'});
+    let usd=entered,gramPrice=0;
+    if(network==='GRAM_TON') {
+      gramPrice=await getGramUsdPrice();
+      // New frontend sends GRAM units. Legacy callers may still send usd_amount.
+      usd=req.body.amount!=null?entered*gramPrice:entered;
+    }
+    if(!Number.isFinite(usd)||usd<0.10||usd>10000) return res.status(400).json({error:'Minimum deposit is $0.10 USD equivalent.'});
     if (network==='USDT_BEP20'&&!depositCfg.bscRpc) return res.status(503).json({error:'BEP20 automatic verification is not configured on the server.'});
     if (network!=='USDT_BEP20'&&!depositCfg.tonApiKey) return res.status(503).json({error:'TON automatic verification is not configured on the server.'});
     let asset, address, decimals, display, raw, usdValue=usd;
-    if(Math.abs(usd*100-Math.round(usd*100))>0.000001) return res.status(400).json({error:'Enter the deposit value using up to 2 decimal places.'});
+    if(network!=='GRAM_TON'&&Math.abs(usd*100-Math.round(usd*100))>0.000001) return res.status(400).json({error:'Enter the USDT amount using up to 2 decimal places.'});
     if(network==='USDT_BEP20') { asset='USDT';address=depositCfg.bep20Address;decimals=18;display=usd; }
     else if(network==='USDT_TON') { asset='USDT';address=depositCfg.tonAddress;decimals=6;display=usd; }
     else {
       asset='GRAM';address=depositCfg.gramAddress;decimals=9;
-      let price=0;
-      try {
-        const priceRes=await fetch('https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd',{signal:AbortSignal.timeout(10000)});
-        if(priceRes.ok) price=Number((await priceRes.json())?.['the-open-network']?.usd)||0;
-      } catch(priceError) { console.warn('Primary GRAM price source unavailable:',priceError.message); }
-      if(!Number.isFinite(price)||price<=0) {
-        try {
-          const fallbackRes=await fetch('https://api.coinpaprika.com/v1/tickers/toncoin-the-open-network?quotes=USD',{signal:AbortSignal.timeout(10000)});
-          if(fallbackRes.ok) price=Number((await fallbackRes.json())?.quotes?.USD?.price)||0;
-        } catch(priceError) { console.warn('Fallback GRAM price source unavailable:',priceError.message); }
-      }
-      if(!Number.isFinite(price)||price<=0) return res.status(503).json({error:'Live GRAM price is temporarily unavailable. Please try again shortly.'});
-      display=usd/price;
+      display=usd/gramPrice;
     }
     // Keep the selected amount exact unless that exact network/amount was
     // already used by a still-live or cancelled invoice. On a retry, add only
@@ -1669,7 +1685,7 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
     const {data:invoice,error}=await supabase.from('anv_deposit_invoices').insert({telegram_id:Number(req.telegramUser.id),network,asset,deposit_address:address,expected_amount_raw:raw,expected_amount_display:display,credit_anv:credit,status:'pending',expires_at:new Date(Date.now()+10*60*1000).toISOString()}).select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,expires_at').single();
     if(error) throw error;
     return res.json({ok:true,invoice:{...invoice,display_amount:display,usd_value:usdValue,credit_anv:credit,decimals}});
-  } catch(error) { console.error('Deposit invoice create error:',error); return res.status(500).json({error:'Could not create deposit invoice. Please try again.'}); }
+  } catch(error) { console.error('Deposit invoice create error:',error); const message=String(error?.message||''); const status=message.includes('Live GRAM price')?503:500; return res.status(status).json({error:message||'Could not create deposit invoice. Please try again.'}); }
 });
 
 app.post('/api/anv/deposit/cancel', requireMiniApp, async (req,res)=>{
