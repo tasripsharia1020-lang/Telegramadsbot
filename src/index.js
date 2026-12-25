@@ -1586,7 +1586,7 @@ function rawToBigInt(v) { try { return BigInt(String(v || '0')); } catch { retur
 
 function normalizeTonAddress(value) {
   const input = String(value || '').trim();
-  const raw = input.match(/^(-?\\d+):([0-9a-fA-F]{64})$/);
+  const raw = input.match(/^(-?\d+):([0-9a-fA-F]{64})$/);
   if (raw) return `${Number(raw[1])}:${raw[2].toLowerCase()}`;
   try {
     const normalized = input.replace(/-/g, '+').replace(/_/g, '/');
@@ -1797,8 +1797,15 @@ async function scanBep20Deposits(invoices) {
   bscScanCursor=safe+1n;
 }
 async function scanTonDeposits(invoices) {
-  if(!depositCfg.tonApiKey)return;
   const tonInvoices=invoices.filter(x=>x.network==='GRAM_TON');
+  if(tonInvoices.length && !depositCfg.tonApiKey) {
+    console.error('GRAM deposit scanner disabled: TONCENTER_API_KEY is missing');
+    return;
+  }
+  if(tonInvoices.length && !normalizeTonAddress(depositCfg.gramAddress)) {
+    console.error('GRAM deposit scanner disabled: GRAM_TON_ADDRESS is invalid or cannot be normalized');
+    return;
+  }
   if(tonInvoices.length) {
     const invoiceTimes=tonInvoices
       .map(x=>Math.floor(new Date(x.created_at).getTime()/1000))
@@ -1811,6 +1818,7 @@ async function scanTonDeposits(invoices) {
       sort:'desc'
     });
     const expectedWallet=normalizeTonAddress(depositCfg.gramAddress);
+    console.info('GRAM deposit scanner checked TON Center transactions:', (result.transactions||[]).length, 'active invoices:', tonInvoices.length);
     for(const tx of result.transactions||[]) {
       const description=tx.description||{};
       if(description.aborted===true || description.compute_ph?.success===false ||
