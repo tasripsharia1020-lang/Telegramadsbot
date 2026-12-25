@@ -100,6 +100,7 @@ app.use((req, res, next) => {
 });
 
 app.use(express.json({ limit: '100kb' }));
+
 app.use(express.static('public'));
 
 // Telegram Mini App authentication.
@@ -1582,6 +1583,24 @@ async function bscRpc(method, params = []) {
   return json.result;
 }
 function rawToBigInt(v) { try { return BigInt(String(v || '0')); } catch { return 0n; } }
+
+function normalizeTonAddress(value) {
+  const input = String(value || '').trim();
+  const raw = input.match(/^(-?\\d+):([0-9a-fA-F]{64})$/);
+  if (raw) return `${Number(raw[1])}:${raw[2].toLowerCase()}`;
+  try {
+    const normalized = input.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4);
+    const bytes = Buffer.from(padded, 'base64');
+    if (bytes.length !== 36) return '';
+    const tag = bytes[0] & 0x7f;
+    if (tag !== 0x11 && tag !== 0x51) return '';
+    const workchain = bytes.readInt8(1);
+    return `${workchain}:${bytes.subarray(2, 34).toString('hex')}`;
+  } catch {
+    return '';
+  }
+}
 function usdToAnv(usd) { return Math.floor(Number(usd) * 2000); }
 async function getGramUsdPrice() {
   let price=0;
@@ -1670,8 +1689,11 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
     // the smallest practical 0.000001-unit suffix (0.000001 GRAM for GRAM).
     // Cancelled invoices are NOT scanned/credited; they only reserve their old
     // amount so a late transfer cannot be mistaken for the replacement order.
+    // Preserve the exact amount entered by the user for native GRAM.
+    // Do NOT round GRAM through USD cents: that changes the required on-chain
+    // amount and makes a valid payment fail the exact-amount scanner match.
     const cents=BigInt(Math.round(usd*100));
-    const baseRaw=network==='USDT_BEP20'?cents*10000000000000000n:network==='USDT_TON'?cents*10000n:BigInt(Math.round(display*1000000000));
+    const baseRaw=network==='USDT_BEP20'?cents*10000000000000000n:network==='USDT_TON'?cents*10000n:BigInt(Math.round(entered*1000000000));
     const suffixStep=network==='USDT_BEP20'?1000000000000n:network==='USDT_TON'?1n:1000n;
     let uniqueRaw=baseRaw;
     let amountAvailable=false;
@@ -1778,15 +1800,52 @@ async function scanTonDeposits(invoices) {
   if(!depositCfg.tonApiKey)return;
   const tonInvoices=invoices.filter(x=>x.network==='GRAM_TON');
   if(tonInvoices.length) {
-    const result=await tonGet('transactions',{account:depositCfg.gramAddress,limit:100,sort:'desc'});
+    const invoiceTimes=tonInvoices
+      .map(x=>Math.floor(new Date(x.created_at).getTime()/1000))
+      .filter(x=>Number.isFinite(x)&&x>0);
+    const earliestInvoiceTime=invoiceTimes.length?Math.min(...invoiceTimes):Math.floor(Date.now()/1000);
+    const result=await tonGet('transactions',{
+      account:depositCfg.gramAddress,
+      start_utime:earliestInvoiceTime,
+      limit:1000,
+      sort:'desc'
+    });
+    const expectedWallet=normalizeTonAddress(depositCfg.gramAddress);
     for(const tx of result.transactions||[]) {
-      if(tx.description?.aborted || tx.description?.compute_ph?.success===false) continue;
+      const description=tx.description||{};
+      if(description.aborted===true || description.compute_ph?.success===false ||
+         description.action?.success===false) continue;
       const msg=tx.in_msg||{};
-      if(!msg.source||!msg.destination||!tx.account||String(msg.destination)!==String(tx.account)) continue;
-      const timestamp=Number(tx.utime);if(!Number.isFinite(timestamp)||timestamp<=0)continue;
-      const amount=rawToBigInt(msg.value);const hash=tx.hash||tx.transaction_id?.hash;
-      const inv=tonInvoices.find(x=>rawToBigInt(x.expected_amount_raw)===amount&&timestamp*1000>=Date.parse(x.created_at||''));
-      if(inv&&hash) await creditMatchedInvoice(inv,{hash,eventId:`ton-gram:${hash}`,amount:amount.toString(),timestamp});
+      if(!msg.source || !msg.destination || msg.bounced===true) continue;
+
+      // TON Center v3 returns transaction time as `now`; older versions may
+      // expose `utime`. Addresses can be raw or user-friendly EQ/UQ strings.
+      const timestamp=Number(tx.now ?? tx.utime ?? tx.timestamp ?? msg.created_at);
+      if(!Number.isFinite(timestamp)||timestamp<=0) continue;
+      const txAccount=normalizeTonAddress(tx.account);
+      const destination=normalizeTonAddress(msg.destination);
+      if(!expectedWallet || txAccount!==expectedWallet || destination!==expectedWallet) continue;
+
+      const amount=rawToBigInt(msg.value);
+      const hash=tx.hash||tx.transaction_id?.hash;
+      const txLt=String(tx.lt||tx.transaction_id?.lt||'');
+      const inv=tonInvoices.find(x=>
+        rawToBigInt(x.expected_amount_raw)===amount &&
+        timestamp*1000>=Date.parse(x.created_at||'')
+      );
+      if(inv&&hash) {
+        await creditMatchedInvoice(inv,{
+          hash,
+          eventId:`ton-gram:${hash}:${txLt}`,
+          amount:amount.toString(),
+          timestamp
+        });
+      } else if(hash && tonInvoices.some(x=>timestamp*1000>=Date.parse(x.created_at||''))) {
+        console.warn('GRAM deposit detected after invoice creation but exact amount did not match any active invoice',{
+          hash, receivedRaw:amount.toString(),
+          activeExpectedRaw:tonInvoices.map(x=>x.expected_amount_raw)
+        });
+      }
     }
   }
   const usdtInvoices=invoices.filter(x=>x.network==='USDT_TON');
@@ -1794,7 +1853,7 @@ async function scanTonDeposits(invoices) {
     const result=await tonGet('jetton/transfers',{owner_address:depositCfg.tonAddress,jetton_master:depositCfg.usdtTonMaster,direction:'in',limit:100,sort:'desc'});
     for(const tr of result.jetton_transfers||[]) {
       if(tr.transaction_aborted)continue;
-      const timestamp=Number(tr.transaction_now??tr.transaction_utime??tr.utime);
+      const timestamp=Number(tr.transaction_now??tr.transaction_utime??tr.utime??tr.now??tr.created_at);
       if(!Number.isFinite(timestamp)||timestamp<=0)continue;
       const amount=rawToBigInt(tr.amount);const hash=tr.transaction_hash;
       const inv=usdtInvoices.find(x=>rawToBigInt(x.expected_amount_raw)===amount&&timestamp*1000>=Date.parse(x.created_at||''));
@@ -2830,9 +2889,7 @@ const server = app.listen(cfg.port, '0.0.0.0', () => {
   console.log(`Server listening on port ${cfg.port}`);
 });
 
-// Keep the API alive even if Telegram polling reports a 409 conflict.
-// A 409 means another process is polling this same bot token; this code
-// prevents that Telegram error from taking the entire Render service offline.
+// Start Telegram bot using the existing long-polling setup.
 (async () => {
   try {
     const me = await bot.telegram.getMe();
