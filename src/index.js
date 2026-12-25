@@ -1762,7 +1762,11 @@ async function findBscBlockAt(timestampSeconds, latestBlock) {
   return low;
 }
 async function scanBep20Deposits(invoices) {
-  if(!depositCfg.bscRpc)return;
+  console.info('USDT BEP20 deposit scanner started; active invoices:', invoices.length);
+  if(!depositCfg.bscRpc) {
+    console.error('USDT BEP20 deposit scanner disabled: BSC_RPC_URL is missing');
+    return;
+  }
   const chainId=String(await bscRpc('eth_chainId')).toLowerCase();
   if(chainId!=='0x38') throw new Error('BSC_RPC_URL is not connected to BNB Smart Chain mainnet');
   const latest=BigInt(await bscRpc('eth_blockNumber'));
@@ -1775,11 +1779,19 @@ async function scanBep20Deposits(invoices) {
       bscScanCursor=await findBscBlockAt(earliest,latest);
     }
   }
-  if(bscScanCursor>safe)return;
+  if(bscScanCursor>safe) {
+    console.info('USDT BEP20 deposit scanner checked blocks: 0; active invoices:', invoices.length);
+    return;
+  }
+  const scanStart=bscScanCursor;
+  let checkedBlocks=0;
+  let transferLogs=0;
   const topics=[TRANSFER_TOPIC,null,toHexAddress(depositCfg.bep20Address)];
   for(let cursor=bscScanCursor;cursor<=safe;cursor+=5000n) {
     const end=cursor+4999n<safe?cursor+4999n:safe;
+    checkedBlocks += Number(end-cursor+1n);
     const logs=await bscRpc('eth_getLogs',[{address:depositCfg.usdtBep20Contract,fromBlock:'0x'+cursor.toString(16),toBlock:'0x'+end.toString(16),topics}]);
+    transferLogs += (logs||[]).length;
     const blockTimes=new Map();
     for(const log of logs||[]) {
       const amount=rawToBigInt(log.data);const tx=log.transactionHash;const eventId=`bsc:${log.transactionHash}:${log.logIndex}`;
@@ -1795,9 +1807,14 @@ async function scanBep20Deposits(invoices) {
     }
   }
   bscScanCursor=safe+1n;
+  console.info('USDT BEP20 deposit scanner checked blocks:', checkedBlocks, 'transfer logs:', transferLogs, 'active invoices:', invoices.length, 'range:', scanStart.toString(), '-', safe.toString());
 }
 async function scanTonDeposits(invoices) {
   const tonInvoices=invoices.filter(x=>x.network==='GRAM_TON');
+  const usdtInvoices=invoices.filter(x=>x.network==='USDT_TON');
+  console.info('TON deposit scanner started; GRAM invoices:', tonInvoices.length, 'USDT TON invoices:', usdtInvoices.length);
+  if(!tonInvoices.length) console.info('GRAM deposit scanner: no active invoices; scan skipped this cycle');
+  if(!usdtInvoices.length) console.info('USDT TON deposit scanner: no active invoices; scan skipped this cycle');
   if(tonInvoices.length && !depositCfg.tonApiKey) {
     console.error('GRAM deposit scanner disabled: TONCENTER_API_KEY is missing');
     return;
@@ -1856,9 +1873,17 @@ async function scanTonDeposits(invoices) {
       }
     }
   }
-  const usdtInvoices=invoices.filter(x=>x.network==='USDT_TON');
+  if(usdtInvoices.length && !depositCfg.tonApiKey) {
+    console.error('USDT TON deposit scanner disabled: TONCENTER_API_KEY is missing');
+    return;
+  }
   if(usdtInvoices.length) {
+    if(!normalizeTonAddress(depositCfg.tonAddress)) {
+      console.error('USDT TON deposit scanner disabled: TON_USDT_ADDRESS is invalid or cannot be normalized');
+      return;
+    }
     const result=await tonGet('jetton/transfers',{owner_address:depositCfg.tonAddress,jetton_master:depositCfg.usdtTonMaster,direction:'in',limit:100,sort:'desc'});
+    console.info('USDT TON deposit scanner checked jetton transfers:', (result.jetton_transfers||[]).length, 'active invoices:', usdtInvoices.length);
     for(const tr of result.jetton_transfers||[]) {
       if(tr.transaction_aborted)continue;
       const timestamp=Number(tr.transaction_now??tr.transaction_utime??tr.utime??tr.now??tr.created_at);
