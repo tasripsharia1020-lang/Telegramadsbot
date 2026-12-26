@@ -1727,6 +1727,7 @@ app.post('/api/anv/swap/reverse', requireMiniApp, async (req, res) => {
 });
 
 app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
+  let exactText='';
   try {
     const network=String(req.body.network||'').toUpperCase();
     if (!['GRAM_TON','USDT_TON','USDT_BEP20'].includes(network)) return res.status(400).json({error:'Choose a supported deposit network.'});
@@ -1741,11 +1742,8 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
       .eq('telegram_id',Number(req.telegramUser.id)).eq('network',network).eq('status','pending')
       .gt('expires_at',nowIso).order('created_at',{ascending:false}).limit(100);
     if(ownLookupError) throw ownLookupError;
-    if(ownOrders?.length) {
-      const existingOrder=ownOrders[0];
-      const decimals=network==='USDT_BEP20'?18:network==='USDT_TON'?6:9;
-      return res.json({ok:true,reused:true,invoice:{...existingOrder,display_amount:Number(existingOrder.expected_amount_display),usd_value:Number(existingOrder.credit_anv)/2000,credit_anv:existingOrder.credit_anv,decimals}});
-    }
+    // Do not reopen an unrelated pending order. Different exact amounts on
+    // the same network may each have their own pending invoice.
     const entered=Number(requestedAmount);
     if(!Number.isFinite(entered)||entered<=0) return res.status(400).json({error:'Enter the amount you want to pay.'});
     let usd=entered,gramPrice=0;
@@ -1780,7 +1778,7 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
     }
     const cents=BigInt(Math.round(usd*100));
     const exactRaw=network==='USDT_BEP20'?cents*10000000000000000n:network==='USDT_TON'?cents*10000n:BigInt(Math.round(entered*1000000000));
-    const exactText=exactRaw.toString();
+    exactText=exactRaw.toString();
     // A user may keep multiple pending orders on the same network as long as
     // each order has a different exact payment amount. Reuse only the matching
     // amount; do not block a new amount merely because another order is pending.
@@ -1792,7 +1790,9 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
     const {data:matches,error:matchError}=await supabase.from('anv_deposit_invoices')
       .select('id,telegram_id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,status,expires_at')
       .eq('network',network).eq('expected_amount_raw',exactText)
-      .in('status',['pending','cancelled']).gt('expires_at',nowCheck).limit(5);
+      // Cancelled orders release their amount immediately. Only pending
+      // invoices reserve an exact network + amount combination.
+      .eq('status','pending').gt('expires_at',nowCheck).limit(5);
     if(matchError) throw matchError;
     // If the exact amount is already reserved by THIS user's pending invoice,
     // reopen that invoice instead of returning the duplicate-amount error.
@@ -1818,7 +1818,23 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
     if(error) throw error;
     return res.json({ok:true,invoice:{...invoice,display_amount:display,usd_value:usdValue,credit_anv:credit,decimals}});
   } catch(error) {
-    if(error?.code==='23505') return res.status(409).json({error:'This exact amount was just reserved by another order. Please choose another amount or wait for it to expire.'});
+    if(error?.code==='23505') {
+      // A concurrent request may have created this same exact pending order.
+      // Re-fetch only this user's matching pending invoice and reopen it.
+      try {
+        const {data:raceOrders}=await supabase.from('anv_deposit_invoices')
+          .select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,status,expires_at')
+          .eq('telegram_id',Number(req.telegramUser.id)).eq('network',network)
+          .eq('expected_amount_raw',typeof exactText==='string'?exactText:'')
+          .eq('status','pending').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(1);
+        if(raceOrders?.length) {
+          const reused= raceOrders[0];
+          const raceDecimals=network==='USDT_BEP20'?18:network==='USDT_TON'?6:9;
+          return res.json({ok:true,reused:true,invoice:{...reused,display_amount:Number(reused.expected_amount_display),usd_value:Number(reused.credit_anv)/2000,credit_anv:reused.credit_anv,decimals:raceDecimals}});
+        }
+      } catch(reopenError) { console.error('Deposit duplicate race lookup failed:',reopenError); }
+      return res.status(409).json({error:'This exact amount is already being used by another pending order on this network. Choose a different amount.'});
+    }
     console.error('Deposit invoice create error:',error);
     const message=String(error?.message||'');
     const status=message.includes('Live GRAM price')?503:500;
