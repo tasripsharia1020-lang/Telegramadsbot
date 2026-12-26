@@ -1674,8 +1674,7 @@ app.post('/api/gram-wallet/withdraw', requireMiniApp, async (req,res) => {
     if(state.today) return res.status(429).json({error:'You have already submitted a withdrawal today. Please try again tomorrow.'});
     const price=await getGramUsdPrice();
     if(!state.hasApproved){
-      // The first trial is approximately $0.01 in GRAM. Accept small live-price
-      // movement between the prefill quote and the submission quote.
+      // First test withdrawal targets approximately $0.01; tolerate small live-price movement.
       const trialUsd=amount*price;
       if(!Number.isFinite(trialUsd)||Math.abs(trialUsd-0.01)>0.0005){
         const trial=Number((0.01/price).toFixed(9));
@@ -3201,4 +3200,7 @@ const server = app.listen(cfg.port, '0.0.0.0', () => {
       });
       console.log('Telegram Menu Button configured');
     } catch (menuError) {
-      console.error('Telegram Menu
+      console.error('Telegram Menu Button setup failed:', menuError);
+    }
+
+    await bo
