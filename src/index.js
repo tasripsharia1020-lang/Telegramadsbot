@@ -1280,69 +1280,59 @@ app.get('/api/anv/me', requireMiniApp, async (req, res) => {
   }
 });
 
-// Secure ANV -> USDT swap. All balance changes happen in one database transaction.
+// ANV -> USDT or ANV -> GRAM. GRAM conversion is one atomic database transaction;
+// it never credits the intermediate USDT amount to the user's spendable USDT wallet.
 app.post('/api/anv/swap', requireMiniApp, async (req, res) => {
   try {
-    if (!cfg.anvSwapEnabled) {
-      return res.status(503).json({
-        error: 'ANV Swap is temporarily unavailable.'
-      });
-    }
-
+    if (!cfg.anvSwapEnabled) return res.status(503).json({error:'ANV Swap is temporarily unavailable.'});
     const amount = Number(req.body.amount);
-
-    if (!Number.isSafeInteger(amount) || amount <= 0) {
-      return res.status(400).json({
-        error: 'Enter a whole-number ANV amount greater than zero.'
-      });
-    }
-
-    const { data, error } = await supabase.rpc('anv_swap_to_usdt', {
-      p_telegram_id: Number(req.telegramUser.id),
-      p_anv_amount: amount
-    });
-
-    if (error) throw error;
     const destinationAsset = String(req.body.destination_asset || 'USDT').toUpperCase();
-    if (data?.ok === true && data.transaction_id && ['USDT','GRAM'].includes(destinationAsset)) {
-      const { error: routeError } = await supabase.from('anv_swap_transactions')
-        .update({ destination_asset: destinationAsset })
-        .eq('id', data.transaction_id).eq('telegram_id', Number(req.telegramUser.id));
-      if (routeError) console.warn('Could not annotate ANV swap destination:', routeError.message);
+    if (!Number.isSafeInteger(amount) || amount <= 0) return res.status(400).json({error:'Enter a whole-number ANV amount greater than zero.'});
+    if (!['USDT','GRAM'].includes(destinationAsset)) return res.status(400).json({error:'Choose USDT or GRAM as the receive asset.'});
+
+    if (destinationAsset === 'GRAM') {
+      const gramUsdPrice = await getGramUsdPrice();
+      const {data,error} = await supabase.rpc('anv_swap_to_gram', {
+        p_telegram_id:Number(req.telegramUser.id),
+        p_anv_amount:amount,
+        p_gram_usd_price:gramUsdPrice
+      });
+      if (error) throw error;
+      if (!data || data.ok !== true) {
+        const messages = {
+          invalid_amount:'Enter a valid ANV amount.',
+          anv_account_missing:'ANV account not found. Refresh and try again.',
+          user_missing:'User wallet not found. Refresh and try again.',
+          insufficient_anv:'Your ANV balance is not enough for this swap.',
+          gram_wallet_missing:'GRAM wallet could not be prepared. No balance was changed.',
+          amount_overflow:'This swap amount is too large.'
+        };
+        return res.status(400).json({ok:false,reason:data?.reason||'swap_failed',error:messages[data?.reason]||'ANV to GRAM swap could not be completed.'});
+      }
+      res.set('Cache-Control','no-store');
+      return res.json({ok:true,destination_asset:'GRAM',transaction_id:data.transaction_id,anv_debited:data.anv_debited,gram_credited:Number(data.gram_credited||0),gram_balance:Number(data.gram_balance||0),gram_usd_price:gramUsdPrice});
     }
 
+    const {data,error} = await supabase.rpc('anv_swap_to_usdt', {
+      p_telegram_id:Number(req.telegramUser.id),
+      p_anv_amount:amount
+    });
+    if (error) throw error;
     if (!data || data.ok !== true) {
       const messages = {
-        invalid_amount: 'Enter a valid ANV amount.',
-        anv_account_missing: 'ANV account not found. Refresh and try again.',
-        usdt_account_missing: 'USDT wallet not found. Refresh and try again.',
-        insufficient_anv: 'Your ANV balance is not enough for this swap.',
-        amount_overflow: 'This swap amount is too large.'
+        invalid_amount:'Enter a valid ANV amount.',
+        anv_account_missing:'ANV account not found. Refresh and try again.',
+        usdt_account_missing:'USDT wallet not found. Refresh and try again.',
+        insufficient_anv:'Your ANV balance is not enough for this swap.',
+        amount_overflow:'This swap amount is too large.'
       };
-
-      return res.status(400).json({
-        ok: false,
-        reason: data?.reason || 'swap_failed',
-        error: messages[data?.reason] || 'Swap could not be completed.'
-      });
+      return res.status(400).json({ok:false,reason:data?.reason||'swap_failed',error:messages[data?.reason]||'Swap could not be completed.'});
     }
-
-    res.set('Cache-Control', 'no-store');
-
-    return res.json({
-      ok: true,
-      transaction_id: data.transaction_id,
-      anv_debited: data.anv_debited,
-      usdt_credited: data.usdt_credited,
-      usdt_balance: data.usdt_balance,
-      usdt_amount: (Number(data.usdt_credited) / 1000000).toFixed(6),
-      rate_anv_per_usdt: 2000
-    });
+    res.set('Cache-Control','no-store');
+    return res.json({ok:true,destination_asset:'USDT',transaction_id:data.transaction_id,anv_debited:data.anv_debited,usdt_credited:data.usdt_credited,usdt_balance:data.usdt_balance,usdt_amount:(Number(data.usdt_credited)/1000000).toFixed(6),rate_anv_per_usdt:2000});
   } catch (error) {
-    console.error('ANV Swap error:', error);
-    return res.status(500).json({
-      error: 'Could not complete ANV Swap. No balance should be changed unless the transaction succeeded.'
-    });
+    console.error('ANV Swap error:',error);
+    return res.status(500).json({error:'Could not complete ANV Swap. Your balances are changed only when the database transaction succeeds.'});
   }
 });
 
@@ -1679,11 +1669,12 @@ app.post('/api/gram-wallet/withdraw', requireMiniApp, async (req,res) => {
   try {
     const amount=Number(req.body.amount), address=String(req.body.address||'').trim();
     if(!Number.isFinite(amount)||amount<=0||amount>1e12) return res.status(400).json({error:'Enter a valid GRAM amount.'});
+    if(Math.abs(amount-Number(amount.toFixed(4)))>1e-9) return res.status(400).json({error:'GRAM withdrawal amount can have up to 4 decimal places.'});
     const state=await getWithdrawalHistoryState(req.telegramUser.id);
     if(state.pending) return res.status(409).json({error:'Your previous withdrawal is still awaiting review.'});
     if(state.today) return res.status(429).json({error:'You have already submitted a withdrawal today. Please try again tomorrow.'});
     const price=await getGramUsdPrice();
-    if(!state.hasApproved){const trial=Number((0.01/price).toFixed(9));if(Math.abs(amount-trial)>0.0000000005)return res.status(400).json({error:`Your first test withdrawal must be ${trial.toFixed(9)} GRAM.`});}
+    if(!state.hasApproved){const trial=Number((0.01/price).toFixed(4));if(Math.abs(amount-trial)>0.0000000005)return res.status(400).json({error:`Your first test withdrawal must be ${trial.toFixed(4)} GRAM.`});}
     else if(amount<0.5) return res.status(400).json({error:'Minimum GRAM withdrawal is 0.5 GRAM.'});
     if(!validTonAddress(address)) return res.status(400).json({error:'Enter a valid TON wallet address.'});
     const slotReserved=await reserveDailyWithdrawalSlot(req.telegramUser.id);
@@ -3217,6 +3208,4 @@ process.once('SIGINT', () => {
 });
 
 process.once('SIGTERM', () => {
-  try { bot.stop('SIGTERM'); } catch {}
-  server.close();
-});
+  try {
