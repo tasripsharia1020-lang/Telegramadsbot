@@ -1674,12 +1674,12 @@ app.post('/api/gram-wallet/withdraw', requireMiniApp, async (req,res) => {
     if(state.today) return res.status(429).json({error:'You have already submitted a withdrawal today. Please try again tomorrow.'});
     const price=await getGramUsdPrice();
     if(!state.hasApproved){
-      // The form is prefilled with the live-price equivalent of $0.01.
-      // Allow a small market-price movement between opening the form and submitting it.
+      // The first trial is approximately $0.01 in GRAM. Accept small live-price
+      // movement between the prefill quote and the submission quote.
       const trialUsd=amount*price;
-      if(!Number.isFinite(trialUsd)||trialUsd<0.0095||trialUsd>0.0105){
+      if(!Number.isFinite(trialUsd)||Math.abs(trialUsd-0.01)>0.0005){
         const trial=Number((0.01/price).toFixed(9));
-        return res.status(400).json({error:`Your first test withdrawal must be approximately $0.01 (about ${trial.toFixed(9)} GRAM at the current rate). Please reopen the withdrawal form to refresh the amount.`});
+        return res.status(400).json({error:`Your first test withdrawal must be approximately $0.01 (about ${trial.toFixed(9)} GRAM at the current rate).`});
       }
     } else {
       if(Math.abs(amount-Number(amount.toFixed(4)))>1e-9) return res.status(400).json({error:'GRAM withdrawal amount can have up to 4 decimal places.'});
@@ -3199,4 +3199,6 @@ const server = app.listen(cfg.port, '0.0.0.0', () => {
           web_app: { url: cfg.appUrl }
         }
       });
-      console.log('Telegram Menu Button confi
+      console.log('Telegram Menu Button configured');
+    } catch (menuError) {
+      console.error('Telegram Menu
