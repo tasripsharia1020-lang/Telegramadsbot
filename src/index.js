@@ -1690,7 +1690,13 @@ app.post('/api/gram-wallet/withdraw', requireMiniApp, async (req,res) => {
     try { await bot.telegram.sendMessage(cfg.adminId,adminMessage,Markup.inlineKeyboard([[Markup.button.callback('✅ Approve',`gramwd_approve_${data.id}`),Markup.button.callback('❌ Reject + Refund',`gramwd_reject_${data.id}`)]])); notified=true; }
     catch(e){console.error('GRAM withdrawal admin notification failed:',e)}
     return res.json({ok:true,withdrawal_id:data.id,admin_notified:notified});
-  } catch(e) { console.error('GRAM wallet withdrawal error:',e); return res.status(500).json({error:'Could not create GRAM withdrawal request.'}); }
+  } catch(e) {
+    console.error('GRAM wallet withdrawal error:', {
+      message:e?.message || String(e), code:e?.code || null,
+      details:e?.details || null, hint:e?.hint || null, stack:e?.stack || null
+    });
+    return res.status(500).json({error:'Could not create GRAM withdrawal request. Please try again; if it repeats, contact support.'});
+  }
 });
 
 app.get('/api/gram-wallet/withdrawals', requireMiniApp, async (req,res) => {
@@ -3197,15 +3203,4 @@ const server = app.listen(cfg.port, '0.0.0.0', () => {
   } catch (error) {
     console.error('Telegram bot launch failed:', error);
     console.error(
-      'HTTP API remains online. Telegram bot polling is unavailable until the 409 conflict is resolved.'
-    );
-  }
-})();
-
-process.once('SIGINT', () => {
-  try { bot.stop('SIGINT'); } catch {}
-  server.close();
-});
-
-process.once('SIGTERM', () => {
-  try {
+      'HTTP API remains online. Telegram bot pol
