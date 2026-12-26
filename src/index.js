@@ -1,3 +1,4 @@
+
 import 'dotenv/config';
 import express from 'express';
 import crypto from 'node:crypto';
@@ -3205,4 +3206,19 @@ const server = app.listen(cfg.port, '0.0.0.0', () => {
       `Telegram bot started${botUsername ? ` as @${botUsername}` : ''}`
     );
   } catch (error) {
-    con
+    console.error('Telegram bot launch failed:', error);
+    console.error(
+      'HTTP API remains online. Telegram bot polling is unavailable until the 409 conflict is resolved.'
+    );
+  }
+})();
+
+process.once('SIGINT', () => {
+  try { bot.stop('SIGINT'); } catch {}
+  server.close();
+});
+
+process.once('SIGTERM', () => {
+  try { bot.stop('SIGTERM'); } catch {}
+  server.close();
+});
