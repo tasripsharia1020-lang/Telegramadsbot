@@ -1789,11 +1789,28 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
       return res.json({ok:true,reused:true,invoice:{...sameAmountOwnOrder,display_amount:Number(sameAmountOwnOrder.expected_amount_display),usd_value:usdValue,credit_anv:sameAmountOwnOrder.credit_anv,decimals}});
     }
     const nowCheck=new Date().toISOString();
-    const {data:matches,error:matchError}=await supabase.from('anv_deposit_invoices').select('id')
+    const {data:matches,error:matchError}=await supabase.from('anv_deposit_invoices')
+      .select('id,telegram_id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,status,expires_at')
       .eq('network',network).eq('expected_amount_raw',exactText)
-      .in('status',['pending','cancelled']).gt('expires_at',nowCheck).limit(1);
+      .in('status',['pending','cancelled']).gt('expires_at',nowCheck).limit(5);
     if(matchError) throw matchError;
-    if(matches?.length) return res.status(409).json({error:'This exact amount already has an active order on this network. Please choose another amount or wait for that order to expire.'});
+    // If the exact amount is already reserved by THIS user's pending invoice,
+    // reopen that invoice instead of returning the duplicate-amount error.
+    // Never expose or reopen another user's invoice.
+    const ownExactPending=(matches||[]).find(order =>
+      Number(order.telegram_id)===Number(req.telegramUser.id) &&
+      order.status==='pending'
+    );
+    if(ownExactPending) {
+      return res.json({ok:true,reused:true,invoice:{
+        ...ownExactPending,
+        display_amount:Number(ownExactPending.expected_amount_display),
+        usd_value:Number(ownExactPending.credit_anv)/2000,
+        credit_anv:ownExactPending.credit_anv,
+        decimals
+      }});
+    }
+    if(matches?.length) return res.status(409).json({error:'This exact amount is already reserved by another active order on this network. Please open your existing Pending Order or choose a different amount.'});
     raw=exactText;
     display=Number(exactRaw)/10**decimals;
     const credit=usdToAnv(usdValue);
