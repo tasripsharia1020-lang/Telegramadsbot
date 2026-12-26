@@ -1730,18 +1730,18 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
   try {
     const network=String(req.body.network||'').toUpperCase();
     if (!['GRAM_TON','USDT_TON','USDT_BEP20'].includes(network)) return res.status(400).json({error:'Choose a supported deposit network.'});
-    // Re-open an existing order only when the client asks to resume without
-    // entering an amount. If the user selected an amount, validate that exact
-    // selection below instead of silently substituting an older invoice amount.
+    // If this user already has an unexpired pending order on the selected
+    // network, always reopen that exact order before considering the newly
+    // entered amount. The existing order screen already provides payment
+    // details, live scanner status and the explicit CANCEL ORDER action.
     const requestedAmount=req.body.amount ?? req.body.usd_amount;
-    const hasEnteredAmount=requestedAmount!==null && requestedAmount!==undefined && String(requestedAmount).trim()!=='';
     const nowIso=new Date().toISOString();
     const {data:ownOrders,error:ownLookupError}=await supabase.from('anv_deposit_invoices')
       .select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,status,expires_at')
       .eq('telegram_id',Number(req.telegramUser.id)).eq('network',network).eq('status','pending')
       .gt('expires_at',nowIso).order('created_at',{ascending:false}).limit(100);
     if(ownLookupError) throw ownLookupError;
-    if(ownOrders?.length && !hasEnteredAmount) {
+    if(ownOrders?.length) {
       const existingOrder=ownOrders[0];
       const decimals=network==='USDT_BEP20'?18:network==='USDT_TON'?6:9;
       return res.json({ok:true,reused:true,invoice:{...existingOrder,display_amount:Number(existingOrder.expected_amount_display),usd_value:Number(existingOrder.credit_anv)/2000,credit_anv:existingOrder.credit_anv,decimals}});
