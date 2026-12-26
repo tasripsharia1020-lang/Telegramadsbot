@@ -1739,7 +1739,7 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
     const {data:ownOrders,error:ownLookupError}=await supabase.from('anv_deposit_invoices')
       .select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,status,expires_at')
       .eq('telegram_id',Number(req.telegramUser.id)).eq('network',network).eq('status','pending')
-      .gt('expires_at',nowIso).order('created_at',{ascending:false}).limit(1);
+      .gt('expires_at',nowIso).order('created_at',{ascending:false}).limit(100);
     if(ownLookupError) throw ownLookupError;
     if(ownOrders?.length && !hasEnteredAmount) {
       const existingOrder=ownOrders[0];
@@ -1781,12 +1781,12 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
     const cents=BigInt(Math.round(usd*100));
     const exactRaw=network==='USDT_BEP20'?cents*10000000000000000n:network==='USDT_TON'?cents*10000n:BigInt(Math.round(entered*1000000000));
     const exactText=exactRaw.toString();
-    if(ownOrders?.length) {
-      const existingOrder=ownOrders[0];
-      if(String(existingOrder.expected_amount_raw)===exactText) {
-        return res.json({ok:true,reused:true,invoice:{...existingOrder,display_amount:Number(existingOrder.expected_amount_display),usd_value:usdValue,credit_anv:existingOrder.credit_anv,decimals}});
-      }
-      return res.status(409).json({error:'You already have a pending deposit order on this network. Cancel it or wait for it to expire before choosing a different amount.'});
+    // A user may keep multiple pending orders on the same network as long as
+    // each order has a different exact payment amount. Reuse only the matching
+    // amount; do not block a new amount merely because another order is pending.
+    const sameAmountOwnOrder=(ownOrders||[]).find(order=>String(order.expected_amount_raw)===exactText);
+    if(sameAmountOwnOrder) {
+      return res.json({ok:true,reused:true,invoice:{...sameAmountOwnOrder,display_amount:Number(sameAmountOwnOrder.expected_amount_display),usd_value:usdValue,credit_anv:sameAmountOwnOrder.credit_anv,decimals}});
     }
     const nowCheck=new Date().toISOString();
     const {data:matches,error:matchError}=await supabase.from('anv_deposit_invoices').select('id')
