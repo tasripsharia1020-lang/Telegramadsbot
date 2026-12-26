@@ -1889,7 +1889,9 @@ async function findBscBlockAt(timestampSeconds, latestBlock) {
   return low;
 }
 async function scanBep20Deposits(invoices) {
-  if(!depositCfg.bscRpc)return;
+  if(!depositCfg.bscRpc) throw new Error('BSC_RPC_URL is not configured');
+  let matched = 0;
+  let scannedLogs = 0;
   const chainId=String(await bscRpc('eth_chainId')).toLowerCase();
   if(chainId!=='0x38') throw new Error('BSC_RPC_URL is not connected to BNB Smart Chain mainnet');
   const latest=BigInt(await bscRpc('eth_blockNumber'));
@@ -1908,6 +1910,7 @@ async function scanBep20Deposits(invoices) {
   for(let cursor=bscScanCursor;cursor<=safe;cursor+=5000n) {
     const end=cursor+4999n<safe?cursor+4999n:safe;
     const logs=await bscRpc('eth_getLogs',[{address:depositCfg.usdtBep20Contract,fromBlock:'0x'+cursor.toString(16),toBlock:'0x'+end.toString(16),topics}]);
+    scannedLogs += (logs || []).length;
     const blockTimes=new Map();
     for(const log of logs||[]) {
       const amount=rawToBigInt(log.data);const tx=log.transactionHash;const eventId=`bsc:${log.transactionHash}:${log.logIndex}`;
@@ -1924,98 +1927,168 @@ async function scanBep20Deposits(invoices) {
         rawToBigInt(x.expected_amount_raw)===amount&&
         Number.isFinite(Date.parse(x.created_at||''))&&
         timestamp*1000>=Date.parse(x.created_at||''));
-      if(inv) await creditMatchedInvoice(inv,{hash:tx,eventId,amount:amount.toString(),timestamp});
+      if(inv) { await creditMatchedInvoice(inv,{hash:tx,eventId,amount:amount.toString(),timestamp}); matched++; }
     }
   }
   bscScanCursor=safe+1n;
+  return { invoices: invoices.length, logs: scannedLogs, matched, safeBlock: safe.toString() };
 }
-async function scanTonDeposits(invoices) {
-  if(!depositCfg.tonApiKey)return;
-  const tonInvoices=invoices.filter(x=>x.network==='GRAM_TON');
-  if(tonInvoices.length) {
-    const invoiceTimes=tonInvoices
-      .map(x=>Math.floor(new Date(x.created_at).getTime()/1000))
-      .filter(x=>Number.isFinite(x)&&x>0);
-    const earliestInvoiceTime=invoiceTimes.length?Math.min(...invoiceTimes):Math.floor(Date.now()/1000);
-    const result=await tonGet('transactions',{
-      account:depositCfg.gramAddress,
-      start_utime:earliestInvoiceTime,
-      limit:1000,
-      sort:'desc'
-    });
-    const expectedWallet=normalizeTonAddress(depositCfg.gramAddress);
-    for(const tx of result.transactions||[]) {
-      const description=tx.description||{};
-      if(description.aborted===true || description.compute_ph?.success===false ||
-         description.action?.success===false) continue;
-      const msg=tx.in_msg||{};
-      if(!msg.source || !msg.destination || msg.bounced===true) continue;
+async function scanTonGramDeposits(invoices) {
+  const tonInvoices = invoices.filter(x => x.network === 'GRAM_TON');
+  if (!tonInvoices.length) return { invoices: 0, transactions: 0, matched: 0, skipped: true };
+  if (!depositCfg.tonApiKey) throw new Error('TONCENTER_API_KEY is not configured');
 
-      // TON Center v3 returns transaction time as `now`; older versions may
-      // expose `utime`. Addresses can be raw or user-friendly EQ/UQ strings.
-      const timestamp=Number(tx.now ?? tx.utime ?? tx.timestamp ?? msg.created_at);
-      if(!Number.isFinite(timestamp)||timestamp<=0) continue;
-      const txAccount=normalizeTonAddress(tx.account);
-      const destination=normalizeTonAddress(msg.destination);
-      if(!expectedWallet || txAccount!==expectedWallet || destination!==expectedWallet) continue;
+  const invoiceTimes = tonInvoices.map(x => Math.floor(Date.parse(x.created_at || '') / 1000))
+    .filter(x => Number.isFinite(x) && x > 0);
+  if (!invoiceTimes.length) throw new Error('No valid GRAM invoice creation timestamps were found');
+  const result = await tonGet('transactions', {
+    account: depositCfg.gramAddress,
+    start_utime: Math.min(...invoiceTimes),
+    limit: 1000,
+    sort: 'desc'
+  });
 
-      const amount=rawToBigInt(msg.value);
-      const hash=tx.hash||tx.transaction_id?.hash;
-      const txLt=String(tx.lt||tx.transaction_id?.lt||'');
-      const inv=tonInvoices.find(x=>
-        rawToBigInt(x.expected_amount_raw)===amount &&
-        timestamp*1000>=Date.parse(x.created_at||'')
-      );
-      if(inv&&hash) {
-        await creditMatchedInvoice(inv,{
-          hash,
-          eventId:`ton-gram:${hash}:${txLt}`,
-          amount:amount.toString(),
-          timestamp
-        });
-      } else if(hash && tonInvoices.some(x=>timestamp*1000>=Date.parse(x.created_at||''))) {
-        console.warn('GRAM deposit detected after invoice creation but exact amount did not match any active invoice',{
-          hash, receivedRaw:amount.toString(),
-          activeExpectedRaw:tonInvoices.map(x=>x.expected_amount_raw)
-        });
-      }
+  const expectedWallet = normalizeTonAddress(depositCfg.gramAddress);
+  if (!expectedWallet) throw new Error('GRAM_TON_ADDRESS is not a valid TON address');
+  const transactions = result.transactions || [];
+  let matched = 0;
+
+  for (const tx of transactions) {
+    const description = tx.description || {};
+    if (description.aborted === true || description.compute_ph?.success === false ||
+        description.action?.success === false) continue;
+    const msg = tx.in_msg || {};
+    if (!msg.source || !msg.destination || msg.bounced === true) continue;
+
+    const timestamp = Number(tx.now ?? tx.utime ?? tx.timestamp ?? msg.created_at);
+    if (!Number.isFinite(timestamp) || timestamp <= 0) continue;
+    const txAccount = normalizeTonAddress(tx.account);
+    const destination = normalizeTonAddress(msg.destination);
+    if (txAccount !== expectedWallet || destination !== expectedWallet) continue;
+
+    const amount = rawToBigInt(msg.value);
+    const hash = tx.hash || tx.transaction_id?.hash;
+    const txLt = String(tx.lt || tx.transaction_id?.lt || '');
+    const invoice = tonInvoices.find(x => rawToBigInt(x.expected_amount_raw) === amount &&
+      timestamp * 1000 >= Date.parse(x.created_at || ''));
+
+    if (invoice && hash) {
+      await creditMatchedInvoice(invoice, {
+        hash, eventId: `ton-gram:${hash}:${txLt}`,
+        amount: amount.toString(), timestamp
+      });
+      matched++;
+    } else if (hash && tonInvoices.some(x => timestamp * 1000 >= Date.parse(x.created_at || ''))) {
+      console.warn('[DEPOSIT SCANNER][GRAM TON] Transfer found but no exact pending invoice matched:', {
+        hash, receivedRaw: amount.toString(), expectedRawAmounts: tonInvoices.map(x => x.expected_amount_raw)
+      });
     }
   }
-  const usdtInvoices=invoices.filter(x=>x.network==='USDT_TON');
-  if(usdtInvoices.length) {
-    const result=await tonGet('jetton/transfers',{owner_address:depositCfg.tonAddress,jetton_master:depositCfg.usdtTonMaster,direction:'in',limit:100,sort:'desc'});
-    for(const tr of result.jetton_transfers||[]) {
-      if(tr.transaction_aborted)continue;
-      const timestamp=Number(tr.transaction_now??tr.transaction_utime??tr.utime??tr.now??tr.created_at);
-      if(!Number.isFinite(timestamp)||timestamp<=0)continue;
-      const amount=rawToBigInt(tr.amount);const hash=tr.transaction_hash;
-      const inv=usdtInvoices.find(x=>rawToBigInt(x.expected_amount_raw)===amount&&timestamp*1000>=Date.parse(x.created_at||''));
-      if(inv&&hash) await creditMatchedInvoice(inv,{hash,eventId:`ton-usdt:${hash}:${tr.transaction_lt||tr.query_id||''}`,amount:amount.toString(),timestamp});
+  return { invoices: tonInvoices.length, transactions: transactions.length, matched };
+}
+
+async function scanTonUsdtDeposits(invoices) {
+  const usdtInvoices = invoices.filter(x => x.network === 'USDT_TON');
+  if (!usdtInvoices.length) return { invoices: 0, transfers: 0, matched: 0, skipped: true };
+  if (!depositCfg.tonApiKey) throw new Error('TONCENTER_API_KEY is not configured');
+
+  const result = await tonGet('jetton/transfers', {
+    owner_address: depositCfg.tonAddress,
+    jetton_master: depositCfg.usdtTonMaster,
+    direction: 'in', limit: 100, sort: 'desc'
+  });
+  const transfers = result.jetton_transfers || [];
+  let matched = 0;
+
+  for (const transfer of transfers) {
+    if (transfer.transaction_aborted) continue;
+    const timestamp = Number(transfer.transaction_now ?? transfer.transaction_utime ??
+      transfer.utime ?? transfer.now ?? transfer.created_at);
+    if (!Number.isFinite(timestamp) || timestamp <= 0) continue;
+    const amount = rawToBigInt(transfer.amount);
+    const hash = transfer.transaction_hash;
+    const invoice = usdtInvoices.find(x => rawToBigInt(x.expected_amount_raw) === amount &&
+      timestamp * 1000 >= Date.parse(x.created_at || ''));
+    if (invoice && hash) {
+      await creditMatchedInvoice(invoice, {
+        hash,
+        eventId: `ton-usdt:${hash}:${transfer.transaction_lt || transfer.query_id || ''}`,
+        amount: amount.toString(), timestamp
+      });
+      matched++;
     }
   }
+  return { invoices: usdtInvoices.length, transfers: transfers.length, matched };
 }
+
 async function runDepositScanner() {
-  if(depositScanBusy)return;depositScanBusy=true;
+  if (depositScanBusy) {
+    console.warn('[DEPOSIT SCANNER] Previous scan is still running; skipping overlapping cycle.');
+    return;
+  }
+  depositScanBusy = true;
+  const startedAt = Date.now();
+
   try {
-    // Release both pending and cancelled amount reservations only after expiry.
-    await supabase.from('anv_deposit_invoices').update({status:'expired'}).in('status',['pending','cancelled']).lte('expires_at',new Date().toISOString());
-    const {data:invoices,error}=await supabase.from('anv_deposit_invoices').select('id,telegram_id,network,expected_amount_raw,credit_anv,created_at').eq('status','pending').gt('expires_at',new Date().toISOString()).limit(500);
-    if(error)throw error;
-    // Run BSC and TON scanners together, but wait for BOTH to settle so the
-    // overlap guard cannot unlock while one network is still scanning.
-    const scanResults=await Promise.allSettled([
-      scanBep20Deposits((invoices||[]).filter(x=>x.network==='USDT_BEP20')),
-      scanTonDeposits((invoices||[]).filter(x=>x.network!=='USDT_BEP20'))
-    ]);
-    for(let i=0;i<scanResults.length;i++) {
-      if(scanResults[i].status==='rejected') {
-        console.error(i===0?'USDT BEP20 deposit scanner error:':'TON deposit scanner error:',scanResults[i].reason?.message||scanResults[i].reason);
+    const now = new Date().toISOString();
+    const { data: expiredRows, error: expireError } = await supabase
+      .from('anv_deposit_invoices').update({ status: 'expired' })
+      .in('status', ['pending', 'cancelled']).lte('expires_at', now).select('id');
+    if (expireError) throw expireError;
+
+    const { data: invoices, error } = await supabase
+      .from('anv_deposit_invoices')
+      .select('id,telegram_id,network,expected_amount_raw,credit_anv,created_at')
+      .eq('status', 'pending').gt('expires_at', new Date().toISOString()).limit(500);
+    if (error) throw error;
+
+    const active = invoices || [];
+    const counts = {
+      GRAM_TON: active.filter(x => x.network === 'GRAM_TON').length,
+      USDT_TON: active.filter(x => x.network === 'USDT_TON').length,
+      USDT_BEP20: active.filter(x => x.network === 'USDT_BEP20').length
+    };
+    console.log('[DEPOSIT SCANNER] Cycle started', {
+      activeInvoices: active.length, expiredThisCycle: expiredRows?.length || 0,
+      networks: counts, TONCENTER_API_KEY: Boolean(depositCfg.tonApiKey),
+      BSC_RPC_URL: Boolean(depositCfg.bscRpc)
+    });
+
+    const jobs = [
+      ['GRAM TON', () => scanTonGramDeposits(active)],
+      ['USDT TON', () => scanTonUsdtDeposits(active)],
+      ['USDT BEP20', () => scanBep20Deposits(active.filter(x => x.network === 'USDT_BEP20'))]
+    ];
+    const outcomes = await Promise.all(jobs.map(async ([name, scan]) => {
+      try {
+        const stats = await scan();
+        if (stats?.skipped) console.log(`[DEPOSIT SCANNER][${name}] IDLE — no pending invoices`);
+        else console.log(`[DEPOSIT SCANNER][${name}] OK`, stats);
+        return { name, ok: true, skipped: Boolean(stats?.skipped) };
+      } catch (scanError) {
+        console.error(`[DEPOSIT SCANNER][${name}] FAILED`, scanError?.message || scanError);
+        return { name, ok: false, error: scanError?.message || String(scanError) };
       }
-    }
-  } catch(error) { console.error('Automatic deposit scanner error:',error.message||error); }
-  finally {depositScanBusy=false;}
+    }));
+
+    console.log('[DEPOSIT SCANNER] Cycle finished', {
+      durationMs: Date.now() - startedAt,
+      successful: outcomes.filter(x => x.ok && !x.skipped).map(x => x.name),
+      idle: outcomes.filter(x => x.skipped).map(x => x.name),
+      failed: outcomes.filter(x => !x.ok).map(x => ({ network: x.name, error: x.error }))
+    });
+  } catch (error) {
+    console.error('[DEPOSIT SCANNER] Cycle failed:', error?.message || error);
+  } finally {
+    depositScanBusy = false;
+  }
 }
-setTimeout(()=>{runDepositScanner();setInterval(runDepositScanner,4000);},1000);
+
+console.log('[DEPOSIT SCANNER] Scheduler enabled: GRAM TON, USDT TON, USDT BEP20; interval=4000ms.');
+setTimeout(() => {
+  runDepositScanner();
+  setInterval(runDepositScanner, 4000);
+}, 1000);
 
 // ANV transaction history.
 app.get('/api/anv/history', requireMiniApp, async (req, res) => {
