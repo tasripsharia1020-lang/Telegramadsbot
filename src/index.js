@@ -1586,7 +1586,7 @@ function rawToBigInt(v) { try { return BigInt(String(v || '0')); } catch { retur
 
 function normalizeTonAddress(value) {
   const input = String(value || '').trim();
-  const raw = input.match(/^(-?\d+):([0-9a-fA-F]{64})$/);
+  const raw = input.match(/^(-?\\d+):([0-9a-fA-F]{64})$/);
   if (raw) return `${Number(raw[1])}:${raw[2].toLowerCase()}`;
   try {
     const normalized = input.replace(/-/g, '+').replace(/_/g, '/');
@@ -1620,6 +1620,61 @@ async function getGramUsdPrice() {
 app.get('/api/anv/deposit/rate', requireMiniApp, async (req,res)=>{
   try { const network=String(req.query.network||'').toUpperCase(); if(network!=='GRAM_TON')return res.status(400).json({error:'Unsupported rate request.'}); const gram_usd_price=await getGramUsdPrice(); res.set('Cache-Control','no-store'); return res.json({gram_usd_price,gram_per_anv:0.0005/gram_usd_price}); }
   catch(e){return res.status(503).json({error:e.message||'Live GRAM price is temporarily unavailable.'});}
+});
+
+// Separate GRAM wallet: USDT is converted at the live GRAM/USD market price.
+app.get('/api/gram-wallet', requireMiniApp, async (req,res) => {
+  try {
+    const [wallet, price] = await Promise.all([
+      supabase.from('gram_wallets').select('balance').eq('telegram_id',req.telegramUser.id).maybeSingle(),
+      getGramUsdPrice()
+    ]);
+    if(wallet.error) throw wallet.error;
+    const {data:user,error:userError}=await supabase.from('users').select('balance').eq('telegram_id',req.telegramUser.id).maybeSingle();
+    if(userError) throw userError;
+    res.set('Cache-Control','no-store');
+    return res.json({gram_balance:Number(wallet.data?.balance||0),usdt_balance:Number(user?.balance||0)/1000000,gram_usd_price:price,minimum_gram_withdrawal:0.1});
+  } catch(e) { console.error('GRAM wallet read error:',e); return res.status(503).json({error:e.message||'Could not load GRAM wallet.'}); }
+});
+
+app.post('/api/gram-wallet/convert', requireMiniApp, async (req,res) => {
+  try {
+    const usdt=Number(req.body.usdt_amount);
+    if(!Number.isFinite(usdt)||usdt<=0||usdt>1000000) return res.status(400).json({error:'Enter a valid USDT amount.'});
+    const micro=Math.round(usdt*1000000);
+    if(!Number.isSafeInteger(micro)||micro<=0) return res.status(400).json({error:'USDT amount is too small.'});
+    // Always fetch a fresh market quote at conversion time. No stale fallback.
+    const price=await getGramUsdPrice();
+    const gram=Number(((micro/1000000)/price).toFixed(9));
+    if(!Number.isFinite(gram)||gram<=0) return res.status(503).json({error:'Live GRAM conversion is unavailable.'});
+    const {data,error}=await supabase.rpc('convert_usdt_to_gram_wallet',{p_telegram_id:req.telegramUser.id,p_usdt_micro:micro,p_gram_amount:gram,p_gram_usd_price:price});
+    if(error) throw error;
+    if(!data?.ok) return res.status(data?.reason==='insufficient_usdt'?400:409).json({error:data?.reason==='insufficient_usdt'?'Insufficient USDT balance.':'Conversion could not be completed. Please try again.'});
+    return res.json({ok:true,usdt_debited:micro/1000000,gram_credited:gram,gram_usd_price:price,gram_balance:Number(data.gram_balance||0)});
+  } catch(e) { console.error('USDT to GRAM conversion error:',e); return res.status(503).json({error:e.message||'Conversion failed. Your balance was not changed.'}); }
+});
+
+app.post('/api/gram-wallet/withdraw', requireMiniApp, async (req,res) => {
+  try {
+    const amount=Number(req.body.amount), address=String(req.body.address||'').trim();
+    if(!Number.isFinite(amount)||amount<0.1||amount>1e12) return res.status(400).json({error:'Minimum GRAM withdrawal is 0.1 GRAM.'});
+    if(!validTonAddress(address)) return res.status(400).json({error:'Enter a valid TON wallet address.'});
+    const price=await getGramUsdPrice();
+    const {data,error}=await supabase.rpc('create_gram_wallet_withdrawal',{p_telegram_id:req.telegramUser.id,p_amount:Number(amount.toFixed(9)),p_address:address,p_gram_usd_price:price});
+    if(error) throw error;
+    if(!data?.ok) return res.status(400).json({error:data?.reason==='insufficient_gram'?'Insufficient GRAM balance.':data?.reason==='pending_request'?'You already have a pending GRAM withdrawal.':'Could not create GRAM withdrawal.'});
+    const user=req.telegramUser;
+    const adminMessage=`🔔 NEW GRAM WALLET WITHDRAWAL\n\n👤 User: ${escapeTelegramText(user.first_name||'User')}\n🆔 Telegram ID: ${user.id}\n💎 Amount: ${amount.toFixed(9)} GRAM\n💵 Indicative value: $${(amount*price).toFixed(4)}\n🌐 Network: TON\n💳 Wallet:\n${address}\n\n📌 Status: PENDING\n🧾 Request ID: ${data.id}`;
+    let notified=false;
+    try { await bot.telegram.sendMessage(cfg.adminId,adminMessage,Markup.inlineKeyboard([[Markup.button.callback('✅ Approve',`gramwd_approve_${data.id}`),Markup.button.callback('❌ Reject + Refund',`gramwd_reject_${data.id}`)]])); notified=true; }
+    catch(e){console.error('GRAM withdrawal admin notification failed:',e)}
+    return res.json({ok:true,withdrawal_id:data.id,admin_notified:notified});
+  } catch(e) { console.error('GRAM wallet withdrawal error:',e); return res.status(500).json({error:'Could not create GRAM withdrawal request.'}); }
+});
+
+app.get('/api/gram-wallet/withdrawals', requireMiniApp, async (req,res) => {
+  try { const {data,error}=await supabase.from('gram_wallet_withdrawals').select('id,amount,indicative_usd,status,created_at,processed_at').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30); if(error)throw error; return res.json({withdrawals:data||[]}); }
+  catch(e){console.error('GRAM wallet history error:',e);return res.status(500).json({error:'Could not load GRAM withdrawal history.'})}
 });
 function toHexAddress(address) { return '0x' + String(address).toLowerCase().replace(/^0x/, '').padStart(64, '0'); }
 
@@ -1762,11 +1817,7 @@ async function findBscBlockAt(timestampSeconds, latestBlock) {
   return low;
 }
 async function scanBep20Deposits(invoices) {
-  console.info('USDT BEP20 deposit scanner started; active invoices:', invoices.length);
-  if(!depositCfg.bscRpc) {
-    console.error('USDT BEP20 deposit scanner disabled: BSC_RPC_URL is missing');
-    return;
-  }
+  if(!depositCfg.bscRpc)return;
   const chainId=String(await bscRpc('eth_chainId')).toLowerCase();
   if(chainId!=='0x38') throw new Error('BSC_RPC_URL is not connected to BNB Smart Chain mainnet');
   const latest=BigInt(await bscRpc('eth_blockNumber'));
@@ -1779,19 +1830,11 @@ async function scanBep20Deposits(invoices) {
       bscScanCursor=await findBscBlockAt(earliest,latest);
     }
   }
-  if(bscScanCursor>safe) {
-    console.info('USDT BEP20 deposit scanner checked blocks: 0; active invoices:', invoices.length);
-    return;
-  }
-  const scanStart=bscScanCursor;
-  let checkedBlocks=0;
-  let transferLogs=0;
+  if(bscScanCursor>safe)return;
   const topics=[TRANSFER_TOPIC,null,toHexAddress(depositCfg.bep20Address)];
   for(let cursor=bscScanCursor;cursor<=safe;cursor+=5000n) {
     const end=cursor+4999n<safe?cursor+4999n:safe;
-    checkedBlocks += Number(end-cursor+1n);
     const logs=await bscRpc('eth_getLogs',[{address:depositCfg.usdtBep20Contract,fromBlock:'0x'+cursor.toString(16),toBlock:'0x'+end.toString(16),topics}]);
-    transferLogs += (logs||[]).length;
     const blockTimes=new Map();
     for(const log of logs||[]) {
       const amount=rawToBigInt(log.data);const tx=log.transactionHash;const eventId=`bsc:${log.transactionHash}:${log.logIndex}`;
@@ -1807,22 +1850,10 @@ async function scanBep20Deposits(invoices) {
     }
   }
   bscScanCursor=safe+1n;
-  console.info('USDT BEP20 deposit scanner checked blocks:', checkedBlocks, 'transfer logs:', transferLogs, 'active invoices:', invoices.length, 'range:', scanStart.toString(), '-', safe.toString());
 }
 async function scanTonDeposits(invoices) {
+  if(!depositCfg.tonApiKey)return;
   const tonInvoices=invoices.filter(x=>x.network==='GRAM_TON');
-  const usdtInvoices=invoices.filter(x=>x.network==='USDT_TON');
-  console.info('TON deposit scanner started; GRAM invoices:', tonInvoices.length, 'USDT TON invoices:', usdtInvoices.length);
-  if(!tonInvoices.length) console.info('GRAM deposit scanner: no active invoices; scan skipped this cycle');
-  if(!usdtInvoices.length) console.info('USDT TON deposit scanner: no active invoices; scan skipped this cycle');
-  if(tonInvoices.length && !depositCfg.tonApiKey) {
-    console.error('GRAM deposit scanner disabled: TONCENTER_API_KEY is missing');
-    return;
-  }
-  if(tonInvoices.length && !normalizeTonAddress(depositCfg.gramAddress)) {
-    console.error('GRAM deposit scanner disabled: GRAM_TON_ADDRESS is invalid or cannot be normalized');
-    return;
-  }
   if(tonInvoices.length) {
     const invoiceTimes=tonInvoices
       .map(x=>Math.floor(new Date(x.created_at).getTime()/1000))
@@ -1835,7 +1866,6 @@ async function scanTonDeposits(invoices) {
       sort:'desc'
     });
     const expectedWallet=normalizeTonAddress(depositCfg.gramAddress);
-    console.info('GRAM deposit scanner checked TON Center transactions:', (result.transactions||[]).length, 'active invoices:', tonInvoices.length);
     for(const tx of result.transactions||[]) {
       const description=tx.description||{};
       if(description.aborted===true || description.compute_ph?.success===false ||
@@ -1873,17 +1903,9 @@ async function scanTonDeposits(invoices) {
       }
     }
   }
-  if(usdtInvoices.length && !depositCfg.tonApiKey) {
-    console.error('USDT TON deposit scanner disabled: TONCENTER_API_KEY is missing');
-    return;
-  }
+  const usdtInvoices=invoices.filter(x=>x.network==='USDT_TON');
   if(usdtInvoices.length) {
-    if(!normalizeTonAddress(depositCfg.tonAddress)) {
-      console.error('USDT TON deposit scanner disabled: TON_USDT_ADDRESS is invalid or cannot be normalized');
-      return;
-    }
     const result=await tonGet('jetton/transfers',{owner_address:depositCfg.tonAddress,jetton_master:depositCfg.usdtTonMaster,direction:'in',limit:100,sort:'desc'});
-    console.info('USDT TON deposit scanner checked jetton transfers:', (result.jetton_transfers||[]).length, 'active invoices:', usdtInvoices.length);
     for(const tr of result.jetton_transfers||[]) {
       if(tr.transaction_aborted)continue;
       const timestamp=Number(tr.transaction_now??tr.transaction_utime??tr.utime??tr.now??tr.created_at);
@@ -2735,6 +2757,28 @@ bot.action(/^wd_(approve|reject)_([0-9a-f-]{36})$/i, async (ctx) => {
       show_alert: true
     });
   }
+});
+
+// Admin: list pending separate GRAM-wallet withdrawals.
+bot.command('gramwithdrawals', async (ctx) => {
+  if(ctx.from.id!==cfg.adminId) return ctx.reply('Not authorized.');
+  const {data,error}=await supabase.from('gram_wallet_withdrawals').select('id,telegram_id,amount,indicative_usd,payment_address').eq('status','pending').order('created_at',{ascending:true}).limit(20);
+  if(error){console.error('GRAM withdrawal list error:',error);return ctx.reply('Could not load GRAM withdrawals.');}
+  if(!data?.length)return ctx.reply('No pending GRAM wallet withdrawals.');
+  for(const x of data) await ctx.reply(`💎 GRAM WALLET WITHDRAWAL\n\nID: ${x.id}\nUser: ${x.telegram_id}\nAmount: ${Number(x.amount).toFixed(9)} GRAM\nIndicative: $${Number(x.indicative_usd).toFixed(4)}\nTON Wallet:\n${x.payment_address}`,Markup.inlineKeyboard([[Markup.button.callback('✅ Approve',`gramwd_approve_${x.id}`),Markup.button.callback('❌ Reject + Refund',`gramwd_reject_${x.id}`)]]));
+});
+
+bot.action(/^gramwd_(approve|reject)_([0-9a-f-]{36})$/i, async (ctx) => {
+  if(ctx.from.id!==cfg.adminId)return ctx.answerCbQuery('Not authorized',{show_alert:true});
+  try {
+    const approve=ctx.match[1]==='approve',id=ctx.match[2];
+    const {data,error}=await supabase.rpc('process_gram_wallet_withdrawal',{p_id:id,p_admin:cfg.adminId,p_approve:approve,p_authorized_admin:cfg.adminId});
+    if(error)throw error;
+    if(!data?.ok)return ctx.answerCbQuery(data?.reason||'Could not process request.',{show_alert:true});
+    await ctx.editMessageText(`GRAM wallet withdrawal ${approve?'APPROVED — payout is pending.':'REJECTED — GRAM balance refunded.'}\n\nRequest: ${id}\nUser: ${data.telegram_id}\nAmount: ${Number(data.amount).toFixed(9)} GRAM`);
+    try { await bot.telegram.sendMessage(data.telegram_id,approve?`✅ Your GRAM withdrawal has been approved.\nRequest: ${id}\nPayout is still pending.`:`❌ Your GRAM withdrawal was rejected. ${Number(data.amount).toFixed(9)} GRAM has been returned to your GRAM wallet.\nRequest: ${id}`); } catch(e){console.warn('GRAM withdrawal user notification failed:',e.message)}
+    return ctx.answerCbQuery(approve?'Approved.':'Rejected and refunded.');
+  } catch(e){console.error('GRAM withdrawal admin action error:',e);return ctx.answerCbQuery('Action failed. Check server logs.',{show_alert:true});}
 });
 
 // Admin: ANV approve/reject callback.
