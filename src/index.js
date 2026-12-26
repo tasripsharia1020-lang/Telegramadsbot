@@ -1730,22 +1730,23 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
   try {
     const network=String(req.body.network||'').toUpperCase();
     if (!['GRAM_TON','USDT_TON','USDT_BEP20'].includes(network)) return res.status(400).json({error:'Choose a supported deposit network.'});
-    // Re-open this user's still-active order on the selected network before
-    // validating the amount field. A blank/new amount must not block reopening.
-    //
-    // attempting to create a duplicate invoice (the entered amount is ignored).
+    // Re-open an existing order only when the client asks to resume without
+    // entering an amount. If the user selected an amount, validate that exact
+    // selection below instead of silently substituting an older invoice amount.
+    const requestedAmount=req.body.amount ?? req.body.usd_amount;
+    const hasEnteredAmount=requestedAmount!==null && requestedAmount!==undefined && String(requestedAmount).trim()!=='';
     const nowIso=new Date().toISOString();
     const {data:ownOrders,error:ownLookupError}=await supabase.from('anv_deposit_invoices')
       .select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,status,expires_at')
       .eq('telegram_id',Number(req.telegramUser.id)).eq('network',network).eq('status','pending')
       .gt('expires_at',nowIso).order('created_at',{ascending:false}).limit(1);
     if(ownLookupError) throw ownLookupError;
-    if(ownOrders?.length) {
+    if(ownOrders?.length && !hasEnteredAmount) {
       const existingOrder=ownOrders[0];
       const decimals=network==='USDT_BEP20'?18:network==='USDT_TON'?6:9;
       return res.json({ok:true,reused:true,invoice:{...existingOrder,display_amount:Number(existingOrder.expected_amount_display),usd_value:Number(existingOrder.credit_anv)/2000,credit_anv:existingOrder.credit_anv,decimals}});
     }
-    const entered=Number(req.body.amount ?? req.body.usd_amount);
+    const entered=Number(requestedAmount);
     if(!Number.isFinite(entered)||entered<=0) return res.status(400).json({error:'Enter the amount you want to pay.'});
     let usd=entered,gramPrice=0;
     if(network==='GRAM_TON') {
@@ -1769,35 +1770,43 @@ app.post('/api/anv/deposit/invoice', requireMiniApp, async (req,res) => {
       asset='GRAM';address=depositCfg.gramAddress;decimals=9;
       display=usd/gramPrice;
     }
-    // Keep the selected amount exact unless that exact network/amount was
-    // already used by a still-live or cancelled invoice. On a retry, add only
-    // the smallest practical 0.000001-unit suffix (0.000001 GRAM for GRAM).
-    // Cancelled invoices are NOT scanned/credited; they only reserve their old
-    // amount so a late transfer cannot be mistaken for the replacement order.
-    // Preserve the exact amount entered by the user for native GRAM.
-    // Do NOT round GRAM through USD cents: that changes the required on-chain
-    // amount and makes a valid payment fail the exact-amount scanner match.
-    const cents=BigInt(Math.round(usd*100));
-    const baseRaw=network==='USDT_BEP20'?cents*10000000000000000n:network==='USDT_TON'?cents*10000n:BigInt(Math.round(entered*1000000000));
-    const suffixStep=network==='USDT_BEP20'?1000000000000n:network==='USDT_TON'?1n:1000n;
-    let uniqueRaw=baseRaw;
-    let amountAvailable=false;
-    for(let attempt=0;attempt<1000;attempt++) {
-      const candidate=baseRaw+suffixStep*BigInt(attempt);
-      const {data:matches,error:matchError}=await supabase.from('anv_deposit_invoices').select('id')
-        .eq('network',network).eq('expected_amount_raw',candidate.toString())
-        .in('status',['pending','cancelled']).gt('expires_at',new Date().toISOString()).limit(1);
-      if(matchError) throw matchError;
-      if(!matches?.length) { uniqueRaw=candidate; amountAvailable=true; break; }
+    // The invoice amount must always remain exactly what the user selected.
+    // Never append a hidden suffix. Active/cancelled invoices reserve that exact
+    // network + raw amount until expiry so a payment cannot be credited twice
+    // or attributed to another user's order. A database unique index (migration
+    // supplied with this update) closes the race between simultaneous requests.
+    if(network==='GRAM_TON' && Math.abs(entered*1e9-Math.round(entered*1e9))>0.0001) {
+      return res.status(400).json({error:'Enter the GRAM amount using up to 9 decimal places.'});
     }
-    if(!amountAvailable) return res.status(409).json({error:'Could not reserve a unique payment amount on this network. Please try again.'});
-    raw=uniqueRaw.toString();
-    display=Number(uniqueRaw)/10**decimals;
+    const cents=BigInt(Math.round(usd*100));
+    const exactRaw=network==='USDT_BEP20'?cents*10000000000000000n:network==='USDT_TON'?cents*10000n:BigInt(Math.round(entered*1000000000));
+    const exactText=exactRaw.toString();
+    if(ownOrders?.length) {
+      const existingOrder=ownOrders[0];
+      if(String(existingOrder.expected_amount_raw)===exactText) {
+        return res.json({ok:true,reused:true,invoice:{...existingOrder,display_amount:Number(existingOrder.expected_amount_display),usd_value:usdValue,credit_anv:existingOrder.credit_anv,decimals}});
+      }
+      return res.status(409).json({error:'You already have a pending deposit order on this network. Cancel it or wait for it to expire before choosing a different amount.'});
+    }
+    const nowCheck=new Date().toISOString();
+    const {data:matches,error:matchError}=await supabase.from('anv_deposit_invoices').select('id')
+      .eq('network',network).eq('expected_amount_raw',exactText)
+      .in('status',['pending','cancelled']).gt('expires_at',nowCheck).limit(1);
+    if(matchError) throw matchError;
+    if(matches?.length) return res.status(409).json({error:'This exact amount already has an active order on this network. Please choose another amount or wait for that order to expire.'});
+    raw=exactText;
+    display=Number(exactRaw)/10**decimals;
     const credit=usdToAnv(usdValue);
     const {data:invoice,error}=await supabase.from('anv_deposit_invoices').insert({telegram_id:Number(req.telegramUser.id),network,asset,deposit_address:address,expected_amount_raw:raw,expected_amount_display:display,credit_anv:credit,status:'pending',expires_at:new Date(Date.now()+10*60*1000).toISOString()}).select('id,network,asset,deposit_address,expected_amount_raw,expected_amount_display,credit_anv,expires_at').single();
     if(error) throw error;
     return res.json({ok:true,invoice:{...invoice,display_amount:display,usd_value:usdValue,credit_anv:credit,decimals}});
-  } catch(error) { console.error('Deposit invoice create error:',error); const message=String(error?.message||''); const status=message.includes('Live GRAM price')?503:500; return res.status(status).json({error:message||'Could not create deposit invoice. Please try again.'}); }
+  } catch(error) {
+    if(error?.code==='23505') return res.status(409).json({error:'This exact amount was just reserved by another order. Please choose another amount or wait for it to expire.'});
+    console.error('Deposit invoice create error:',error);
+    const message=String(error?.message||'');
+    const status=message.includes('Live GRAM price')?503:500;
+    return res.status(status).json({error:message||'Could not create deposit invoice. Please try again.'});
+  }
 });
 
 app.post('/api/anv/deposit/cancel', requireMiniApp, async (req,res)=>{
@@ -1851,6 +1860,7 @@ async function scanBep20Deposits(invoices) {
   const chainId=String(await bscRpc('eth_chainId')).toLowerCase();
   if(chainId!=='0x38') throw new Error('BSC_RPC_URL is not connected to BNB Smart Chain mainnet');
   const latest=BigInt(await bscRpc('eth_blockNumber'));
+  // Keep the existing 3-confirmation policy; scan only blocks behind the tip.
   const safe=latest-3n;if(safe<=0n)return;
   if(bscScanCursor===null) {
     if(!invoices.length) bscScanCursor=safe+1n;
@@ -1868,15 +1878,20 @@ async function scanBep20Deposits(invoices) {
     const blockTimes=new Map();
     for(const log of logs||[]) {
       const amount=rawToBigInt(log.data);const tx=log.transactionHash;const eventId=`bsc:${log.transactionHash}:${log.logIndex}`;
-      const inv=invoices.find(x=>x.network==='USDT_BEP20'&&rawToBigInt(x.expected_amount_raw)===amount&&Number.isFinite(Date.parse(x.created_at||'')));
-      if(!inv) continue;
       const blockNumber=String(log.blockNumber||'');
       if(!blockTimes.has(blockNumber)) {
         const block=await bscRpc('eth_getBlockByNumber',[blockNumber,false]);
         blockTimes.set(blockNumber,block?.timestamp?Number(BigInt(block.timestamp)):null);
       }
       const timestamp=blockTimes.get(blockNumber);
-      if(Number.isFinite(timestamp)&&timestamp>0) await creditMatchedInvoice(inv,{hash:tx,eventId,amount:amount.toString(),timestamp});
+      if(!Number.isFinite(timestamp)||timestamp<=0) continue;
+      // Match the exact raw token amount AND ensure the transfer happened
+      // after the specific invoice was created; never pick a stale invoice.
+      const inv=invoices.find(x=>x.network==='USDT_BEP20'&&
+        rawToBigInt(x.expected_amount_raw)===amount&&
+        Number.isFinite(Date.parse(x.created_at||''))&&
+        timestamp*1000>=Date.parse(x.created_at||''));
+      if(inv) await creditMatchedInvoice(inv,{hash:tx,eventId,amount:amount.toString(),timestamp});
     }
   }
   bscScanCursor=safe+1n;
@@ -1949,13 +1964,21 @@ async function scanTonDeposits(invoices) {
 async function runDepositScanner() {
   if(depositScanBusy)return;depositScanBusy=true;
   try {
-    await supabase.from('anv_deposit_invoices').update({status:'expired'}).eq('status','pending').lte('expires_at',new Date().toISOString());
+    // Release both pending and cancelled amount reservations only after expiry.
+    await supabase.from('anv_deposit_invoices').update({status:'expired'}).in('status',['pending','cancelled']).lte('expires_at',new Date().toISOString());
     const {data:invoices,error}=await supabase.from('anv_deposit_invoices').select('id,telegram_id,network,expected_amount_raw,credit_anv,created_at').eq('status','pending').gt('expires_at',new Date().toISOString()).limit(500);
     if(error)throw error;
-    await Promise.all([
+    // Run BSC and TON scanners together, but wait for BOTH to settle so the
+    // overlap guard cannot unlock while one network is still scanning.
+    const scanResults=await Promise.allSettled([
       scanBep20Deposits((invoices||[]).filter(x=>x.network==='USDT_BEP20')),
       scanTonDeposits((invoices||[]).filter(x=>x.network!=='USDT_BEP20'))
     ]);
+    for(let i=0;i<scanResults.length;i++) {
+      if(scanResults[i].status==='rejected') {
+        console.error(i===0?'USDT BEP20 deposit scanner error:':'TON deposit scanner error:',scanResults[i].reason?.message||scanResults[i].reason);
+      }
+    }
   } catch(error) { console.error('Automatic deposit scanner error:',error.message||error); }
   finally {depositScanBusy=false;}
 }
