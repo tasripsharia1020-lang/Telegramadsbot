@@ -29,7 +29,7 @@ const cfg = {
   targetChatId: process.env.TARGET_CHAT_ID || '@adseearn',
   targetChatUrl: process.env.TARGET_CHAT_URL || 'https://t.me/adseearn',
   minimumWithdrawal: 10000, // First approved withdrawal threshold: $0.01
-  joinReward: 20000, // 20 ANV for the Telegram group join task
+  joinReward: 20, // 20 ANV for the Telegram group join task
   referralRate: 10,
   anvMinimumWithdrawal: 2000,
   anvIndicativeRate: 0.0005,
@@ -1675,7 +1675,7 @@ app.post('/api/gram-wallet/withdraw', requireMiniApp, async (req,res) => {
     const price=await getGramUsdPrice();
     if(!state.hasApproved){
       // The first trial amount is price-derived and must retain all 9 GRAM decimals.
-      const trial=Number((0.01/price).toFixed(9));
+      const trial=0.01;
       if(Math.abs(amount-trial)>0.0000000005)return res.status(400).json({error:`Your first test withdrawal must be ${trial.toFixed(9)} GRAM.`});
     } else {
       if(Math.abs(amount-Number(amount.toFixed(4)))>1e-9) return res.status(400).json({error:'GRAM withdrawal amount can have up to 4 decimal places.'});
@@ -2396,7 +2396,7 @@ app.get('/api/withdrawal/minimum', requireMiniApp, async (req, res) => {
     const minimum=state.hasApproved?500000:10000;
     let gramPrice=0; try { gramPrice=await getGramUsdPrice(); } catch {}
     res.set('Cache-Control', 'no-store');
-    return res.json({ minimum_withdrawal: minimum, first_withdrawal: !state.hasApproved, submitted_today: Boolean(state.today), gram_usd_price: gramPrice, gram_trial_amount: gramPrice>0?Number((0.01/gramPrice).toFixed(9)):0 });
+    return res.json({ minimum_withdrawal: minimum, first_withdrawal: !state.hasApproved, submitted_today: Boolean(state.today), gram_usd_price: gramPrice, gram_trial_amount: 0.01 });
   } catch (error) {
     console.error('Withdrawal minimum lookup error:', error);
     return res.status(500).json({ error: 'Could not load withdrawal minimum.' });
@@ -3206,4 +3206,6 @@ const server = app.listen(cfg.port, '0.0.0.0', () => {
       `Telegram bot started${botUsername ? ` as @${botUsername}` : ''}`
     );
   } catch (error) {
-    con
+    console.error('Telegram bot launch failed:', error);
+    console.error(
+      
