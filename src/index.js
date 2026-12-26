@@ -1303,6 +1303,13 @@ app.post('/api/anv/swap', requireMiniApp, async (req, res) => {
     });
 
     if (error) throw error;
+    const destinationAsset = String(req.body.destination_asset || 'USDT').toUpperCase();
+    if (data?.ok === true && data.transaction_id && ['USDT','GRAM'].includes(destinationAsset)) {
+      const { error: routeError } = await supabase.from('anv_swap_transactions')
+        .update({ destination_asset: destinationAsset })
+        .eq('id', data.transaction_id).eq('telegram_id', Number(req.telegramUser.id));
+      if (routeError) console.warn('Could not annotate ANV swap destination:', routeError.message);
+    }
 
     if (!data || data.ok !== true) {
       const messages = {
@@ -1671,15 +1678,19 @@ app.post('/api/gram-wallet/reverse-convert', requireMiniApp, async (req,res) => 
 app.post('/api/gram-wallet/withdraw', requireMiniApp, async (req,res) => {
   try {
     const amount=Number(req.body.amount), address=String(req.body.address||'').trim();
-    if(!Number.isFinite(amount)||amount<0.5||amount>1e12) return res.status(400).json({error:'Minimum GRAM withdrawal is 0.5 GRAM.'});
-    const {data:priorGramApproval,error:priorGramError}=await supabase.from('gram_wallet_withdrawals').select('id').eq('telegram_id',req.telegramUser.id).in('status',['approved','paid']).limit(1);
-    if(priorGramError) throw priorGramError;
-    if(!priorGramApproval?.length && Math.abs(amount-0.5)>1e-9) return res.status(400).json({error:'Your first GRAM withdrawal must be exactly 0.5 GRAM.'});
-    if(!validTonAddress(address)) return res.status(400).json({error:'Enter a valid TON wallet address.'});
+    if(!Number.isFinite(amount)||amount<=0||amount>1e12) return res.status(400).json({error:'Enter a valid GRAM amount.'});
+    const state=await getWithdrawalHistoryState(req.telegramUser.id);
+    if(state.pending) return res.status(409).json({error:'Your previous withdrawal is still awaiting review.'});
+    if(state.today) return res.status(429).json({error:'You have already submitted a withdrawal today. Please try again tomorrow.'});
     const price=await getGramUsdPrice();
+    if(!state.hasApproved){const trial=Number((0.01/price).toFixed(9));if(Math.abs(amount-trial)>0.0000000005)return res.status(400).json({error:`Your first test withdrawal must be ${trial.toFixed(9)} GRAM.`});}
+    else if(amount<0.5) return res.status(400).json({error:'Minimum GRAM withdrawal is 0.5 GRAM.'});
+    if(!validTonAddress(address)) return res.status(400).json({error:'Enter a valid TON wallet address.'});
+    const slotReserved=await reserveDailyWithdrawalSlot(req.telegramUser.id);
+    if(!slotReserved) return res.status(429).json({error:'You have already submitted a withdrawal today. Please try again tomorrow.'});
     const {data,error}=await supabase.rpc('create_gram_wallet_withdrawal',{p_telegram_id:req.telegramUser.id,p_amount:Number(amount.toFixed(9)),p_address:address,p_gram_usd_price:price});
-    if(error) throw error;
-    if(!data?.ok) return res.status(400).json({error:data?.reason==='insufficient_gram'?'Insufficient GRAM balance.':data?.reason==='pending_request'?'You already have a pending GRAM withdrawal.':'Could not create GRAM withdrawal.'});
+    if(error){await releaseDailyWithdrawalSlot(req.telegramUser.id);throw error;}
+    if(!data?.ok){await releaseDailyWithdrawalSlot(req.telegramUser.id);return res.status(400).json({error:data?.reason==='insufficient_gram'?'Insufficient GRAM balance.':data?.reason==='pending_request'?'You already have a pending GRAM withdrawal.':'Could not create GRAM withdrawal.'});}
     const user=req.telegramUser;
     const displayName=[user.first_name,user.last_name].filter(Boolean).join(' ')||'User';
     const username=user.username?`@${user.username}`:'';
@@ -1840,7 +1851,7 @@ async function scanBep20Deposits(invoices) {
   const chainId=String(await bscRpc('eth_chainId')).toLowerCase();
   if(chainId!=='0x38') throw new Error('BSC_RPC_URL is not connected to BNB Smart Chain mainnet');
   const latest=BigInt(await bscRpc('eth_blockNumber'));
-  const safe=latest-12n;if(safe<=0n)return;
+  const safe=latest-3n;if(safe<=0n)return;
   if(bscScanCursor===null) {
     if(!invoices.length) bscScanCursor=safe+1n;
     else {
@@ -1941,12 +1952,14 @@ async function runDepositScanner() {
     await supabase.from('anv_deposit_invoices').update({status:'expired'}).eq('status','pending').lte('expires_at',new Date().toISOString());
     const {data:invoices,error}=await supabase.from('anv_deposit_invoices').select('id,telegram_id,network,expected_amount_raw,credit_anv,created_at').eq('status','pending').gt('expires_at',new Date().toISOString()).limit(500);
     if(error)throw error;
-    await scanBep20Deposits((invoices||[]).filter(x=>x.network==='USDT_BEP20'));
-    await scanTonDeposits((invoices||[]).filter(x=>x.network!=='USDT_BEP20'));
+    await Promise.all([
+      scanBep20Deposits((invoices||[]).filter(x=>x.network==='USDT_BEP20')),
+      scanTonDeposits((invoices||[]).filter(x=>x.network!=='USDT_BEP20'))
+    ]);
   } catch(error) { console.error('Automatic deposit scanner error:',error.message||error); }
   finally {depositScanBusy=false;}
 }
-setTimeout(()=>{runDepositScanner();setInterval(runDepositScanner,30000);},8000);
+setTimeout(()=>{runDepositScanner();setInterval(runDepositScanner,4000);},1000);
 
 // ANV transaction history.
 app.get('/api/anv/history', requireMiniApp, async (req, res) => {
@@ -1954,14 +1967,14 @@ app.get('/api/anv/history', requireMiniApp, async (req, res) => {
     const [txResult, depositResult, swapResult, usdtWithdrawResult, gramWithdrawResult] = await Promise.all([
       supabase.from('anv_transactions').select('id, amount, transaction_type, source, description, created_at').eq('telegram_id', req.telegramUser.id).order('created_at',{ascending:false}).limit(50),
       supabase.from('anv_deposit_invoices').select('id, credit_anv, network, asset, status, created_at, paid_at, transaction_hash').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30),
-      supabase.from('anv_swap_transactions').select('id, anv_amount, usdt_amount, created_at').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30),
+      supabase.from('anv_swap_transactions').select('id, anv_amount, usdt_amount, destination_asset, created_at').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30),
       supabase.from('withdrawals').select('id,amount,status,created_at,payment_method').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30),
       supabase.from('gram_wallet_withdrawals').select('id,amount,status,created_at').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30)
     ]);
     if(txResult.error)throw txResult.error;
     const combined=[...(txResult.data||[])];
     if(!depositResult.error) for(const x of depositResult.data||[]) if(x.status!=='paid') combined.push({id:'deposit-'+x.id,amount:x.credit_anv,transaction_type:x.status==='pending'?'pending':x.status==='cancelled'?'cancelled':'expired',source:'Buy ANV · '+x.network,description:'Buy ANV deposit '+x.status,created_at:x.created_at});
-    if(!swapResult.error) for(const x of swapResult.data||[]) combined.push({id:'swap-'+x.id,amount:x.anv_amount,transaction_type:'debit',source:'ANV Swap',description:`${x.anv_amount} ANV → USDT`,created_at:x.created_at});
+    if(!swapResult.error) for(const x of swapResult.data||[]) combined.push({id:'swap-'+x.id,amount:x.anv_amount,transaction_type:'debit',source:'ANV Swap',description:`${x.anv_amount} ANV → ${String(x.destination_asset||'USDT').toUpperCase()}`,created_at:x.created_at});
     if(!usdtWithdrawResult.error) for(const x of usdtWithdrawResult.data||[]) combined.push({id:'usdt-withdraw-'+x.id,amount:Number(x.amount||0)/1000000,asset:'USDT',transaction_type:String(x.status||'pending').toLowerCase(),source:'USDT withdrawal',description:'USDT withdrawal request',created_at:x.created_at});
     if(!gramWithdrawResult.error) for(const x of gramWithdrawResult.data||[]) combined.push({id:'gram-withdraw-'+x.id,amount:Number(x.amount||0),asset:'GRAM',transaction_type:String(x.status||'pending').toLowerCase(),source:'GRAM withdrawal',description:'GRAM withdrawal request',created_at:x.created_at});
     combined.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
@@ -2171,18 +2184,52 @@ app.post('/api/tasks/join', requireMiniApp, async (req, res) => {
   }
 });
 
-// First USDT withdrawal stays at $0.01 until this user has an approved withdrawal.
-// Rejected requests do not change the user's first-withdrawal eligibility.
+// Shared USDT/GRAM withdrawal rules: one request per Bangladesh calendar day,
+// and a single $0.01-equivalent first test withdrawal across both assets.
+function dhakaDayStartIso() {
+  const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Dhaka',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const p = Object.fromEntries(parts.map(x=>[x.type,x.value]));
+  return new Date(`${p.year}-${p.month}-${p.day}T00:00:00+06:00`).toISOString();
+}
+function dhakaDateString() {
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dhaka',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const p=Object.fromEntries(parts.map(x=>[x.type,x.value])); return `${p.year}-${p.month}-${p.day}`;
+}
+async function reserveDailyWithdrawalSlot(telegramId) {
+  const {data,error}=await supabase.rpc('reserve_anv_withdrawal_daily_slot',{p_telegram_id:Number(telegramId),p_withdrawal_date:dhakaDateString()});
+  if(error) throw error; return data===true;
+}
+async function releaseDailyWithdrawalSlot(telegramId) {
+  const {error}=await supabase.rpc('release_anv_withdrawal_daily_slot',{p_telegram_id:Number(telegramId),p_withdrawal_date:dhakaDateString()});
+  if(error) console.error('Could not release daily withdrawal slot:',error.message);
+}
+async function getWithdrawalHistoryState(telegramId) {
+  const [u,g] = await Promise.all([
+    supabase.from('withdrawals').select('id,status,created_at').eq('telegram_id',telegramId).order('created_at',{ascending:false}).limit(1),
+    supabase.from('gram_wallet_withdrawals').select('id,status,created_at').eq('telegram_id',telegramId).order('created_at',{ascending:false}).limit(1)
+  ]);
+  if(u.error) throw u.error; if(g.error) throw g.error;
+  const latest=[...(u.data||[]),...(g.data||[])].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at))[0]||null;
+  const dayStart=dhakaDayStartIso();
+  const [ut,gt] = await Promise.all([
+    supabase.from('withdrawals').select('id,status,created_at').eq('telegram_id',telegramId).gte('created_at',dayStart).limit(1),
+    supabase.from('gram_wallet_withdrawals').select('id,status,created_at').eq('telegram_id',telegramId).gte('created_at',dayStart).limit(1)
+  ]);
+  if(ut.error) throw ut.error; if(gt.error) throw gt.error;
+  const today=[...(ut.data||[]),...(gt.data||[])].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at))[0]||null;
+  const [ua,ga,up,gp] = await Promise.all([
+    supabase.from('withdrawals').select('id').eq('telegram_id',telegramId).eq('status','approved').limit(1),
+    supabase.from('gram_wallet_withdrawals').select('id').eq('telegram_id',telegramId).in('status',['approved','paid']).limit(1),
+    supabase.from('withdrawals').select('id,amount,status').eq('telegram_id',telegramId).eq('status','pending').limit(1),
+    supabase.from('gram_wallet_withdrawals').select('id,amount,status').eq('telegram_id',telegramId).eq('status','pending').limit(1)
+  ]);
+  for(const q of [ua,ga,up,gp]) if(q.error) throw q.error;
+  const pending=[...(up.data||[]),...(gp.data||[])][0]||null;
+  return {latest,today,pending,hasApproved:Boolean((ua.data||[]).length||(ga.data||[]).length)};
+}
 async function getUserWithdrawalMinimum(telegramId) {
-  const { data, error } = await supabase
-    .from('withdrawals')
-    .select('id')
-    .eq('telegram_id', telegramId)
-    .eq('status', 'approved')
-    .limit(1);
-
-  if (error) throw error;
-  return data && data.length ? 500000 : 10000; // $0.50 after first approval; otherwise $0.01
+  const state=await getWithdrawalHistoryState(telegramId);
+  return state.hasApproved ? 500000 : 10000;
 }
 
 // Return the user's current pending USDT withdrawal, if any.
@@ -2214,9 +2261,11 @@ app.get('/api/withdrawal/pending', requireMiniApp, async (req, res) => {
 // Authenticated UI helper: tells each user their current USDT withdrawal minimum.
 app.get('/api/withdrawal/minimum', requireMiniApp, async (req, res) => {
   try {
-    const minimum = await getUserWithdrawalMinimum(req.telegramUser.id);
+    const state=await getWithdrawalHistoryState(req.telegramUser.id);
+    const minimum=state.hasApproved?500000:10000;
+    let gramPrice=0; try { gramPrice=await getGramUsdPrice(); } catch {}
     res.set('Cache-Control', 'no-store');
-    return res.json({ minimum_withdrawal: minimum });
+    return res.json({ minimum_withdrawal: minimum, first_withdrawal: !state.hasApproved, submitted_today: Boolean(state.today), gram_usd_price: gramPrice, gram_trial_amount: gramPrice>0?Number((0.01/gramPrice).toFixed(9)):0 });
   } catch (error) {
     console.error('Withdrawal minimum lookup error:', error);
     return res.status(500).json({ error: 'Could not load withdrawal minimum.' });
@@ -2227,12 +2276,9 @@ app.get('/api/withdrawal/minimum', requireMiniApp, async (req, res) => {
 app.post('/api/withdraw', requireMiniApp, async (req, res) => {
   try {
     // Server-side guard: do not accept another request while one is pending.
-    const existingPending = await getPendingUserWithdrawal(req.telegramUser.id);
-    if (existingPending) {
-      return res.status(409).json({
-        error: 'You already have a withdrawal request pending. Please wait until Admin approves or rejects it.'
-      });
-    }
+    const withdrawalState=await getWithdrawalHistoryState(req.telegramUser.id);
+    if(withdrawalState.pending) return res.status(409).json({error:'Your previous withdrawal is still awaiting review.'});
+    if(withdrawalState.today) return res.status(429).json({error:'You have already submitted a withdrawal today. Please try again tomorrow.'});
 
     const amount = Number(req.body.amount);
 
@@ -2268,6 +2314,8 @@ app.post('/api/withdraw', requireMiniApp, async (req, res) => {
       });
     }
 
+    const slotReserved=await reserveDailyWithdrawalSlot(req.telegramUser.id);
+    if(!slotReserved) return res.status(429).json({error:'You have already submitted a withdrawal today. Please try again tomorrow.'});
     const { data, error } = await supabase.rpc('create_withdrawal_request_only', {
       p_telegram_id: req.telegramUser.id,
       p_amount: amount,
@@ -2276,9 +2324,10 @@ app.post('/api/withdraw', requireMiniApp, async (req, res) => {
       p_minimum: userMinimum
     });
 
-    if (error) throw error;
+    if (error) { await releaseDailyWithdrawalSlot(req.telegramUser.id); throw error; }
 
     if (!data || !data.ok) {
+      await releaseDailyWithdrawalSlot(req.telegramUser.id);
       const messages = {
         invalid: 'Invalid withdrawal details.',
         pending: 'You already have a withdrawal request pending. Please wait until Admin approves or rejects it.',
