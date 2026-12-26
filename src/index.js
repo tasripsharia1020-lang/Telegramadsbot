@@ -1633,7 +1633,7 @@ app.get('/api/gram-wallet', requireMiniApp, async (req,res) => {
     const {data:user,error:userError}=await supabase.from('users').select('balance').eq('telegram_id',req.telegramUser.id).maybeSingle();
     if(userError) throw userError;
     res.set('Cache-Control','no-store');
-    return res.json({gram_balance:Number(wallet.data?.balance||0),usdt_balance:Number(user?.balance||0)/1000000,gram_usd_price:price,minimum_gram_withdrawal:0.1});
+    return res.json({gram_balance:Number(wallet.data?.balance||0),usdt_balance:Number(user?.balance||0)/1000000,gram_usd_price:price,minimum_gram_withdrawal:0.5});
   } catch(e) { console.error('GRAM wallet read error:',e); return res.status(503).json({error:e.message||'Could not load GRAM wallet.'}); }
 });
 
@@ -1652,6 +1652,20 @@ app.post('/api/gram-wallet/convert', requireMiniApp, async (req,res) => {
     if(!data?.ok) return res.status(data?.reason==='insufficient_usdt'?400:409).json({error:data?.reason==='insufficient_usdt'?'Insufficient USDT balance.':'Conversion could not be completed. Please try again.'});
     return res.json({ok:true,usdt_debited:micro/1000000,gram_credited:gram,gram_usd_price:price,gram_balance:Number(data.gram_balance||0)});
   } catch(e) { console.error('USDT to GRAM conversion error:',e); return res.status(503).json({error:e.message||'Conversion failed. Your balance was not changed.'}); }
+});
+
+app.post('/api/gram-wallet/reverse-convert', requireMiniApp, async (req,res) => {
+  try {
+    const gram=Number(req.body.gram_amount);
+    if(!Number.isFinite(gram)||gram<=0||gram>1e12) return res.status(400).json({error:'Enter a valid GRAM amount.'});
+    const price=await getGramUsdPrice();
+    const micro=Math.round(gram*price*1000000);
+    if(!Number.isSafeInteger(micro)||micro<=0) return res.status(400).json({error:'GRAM amount is too small to convert.'});
+    const {data,error}=await supabase.rpc('convert_gram_to_usdt_wallet',{p_telegram_id:req.telegramUser.id,p_gram_amount:Number(gram.toFixed(9)),p_usdt_micro:micro,p_gram_usd_price:price});
+    if(error) throw error;
+    if(!data?.ok) return res.status(data?.reason==='insufficient_gram'?400:409).json({error:data?.reason==='insufficient_gram'?'Insufficient GRAM balance.':'Conversion could not be completed. Please try again.'});
+    return res.json({ok:true,gram_debited:Number(gram.toFixed(9)),usdt_credited:micro/1000000,gram_usd_price:price,usdt_balance:Number(data.usdt_balance||0)/1000000});
+  } catch(e) { console.error('GRAM to USDT conversion error:',e); return res.status(503).json({error:e.message||'Conversion failed. Your balance was not changed.'}); }
 });
 
 app.post('/api/gram-wallet/withdraw', requireMiniApp, async (req,res) => {
