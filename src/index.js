@@ -1,3 +1,4 @@
+
 import 'dotenv/config';
 import express from 'express';
 import crypto from 'node:crypto';
@@ -1673,9 +1674,13 @@ app.post('/api/gram-wallet/withdraw', requireMiniApp, async (req,res) => {
     if(state.today) return res.status(429).json({error:'You have already submitted a withdrawal today. Please try again tomorrow.'});
     const price=await getGramUsdPrice();
     if(!state.hasApproved){
-      // The first trial amount is price-derived and must retain all 9 GRAM decimals.
-      const trial=Number((0.01/price).toFixed(9));
-      if(Math.abs(amount-trial)>0.0000000005)return res.status(400).json({error:`Your first test withdrawal must be ${trial.toFixed(9)} GRAM.`});
+      // The form is prefilled with the live-price equivalent of $0.01.
+      // Allow a small market-price movement between opening the form and submitting it.
+      const trialUsd=amount*price;
+      if(!Number.isFinite(trialUsd)||trialUsd<0.0095||trialUsd>0.0105){
+        const trial=Number((0.01/price).toFixed(9));
+        return res.status(400).json({error:`Your first test withdrawal must be approximately $0.01 (about ${trial.toFixed(9)} GRAM at the current rate). Please reopen the withdrawal form to refresh the amount.`});
+      }
     } else {
       if(Math.abs(amount-Number(amount.toFixed(4)))>1e-9) return res.status(400).json({error:'GRAM withdrawal amount can have up to 4 decimal places.'});
       if(amount<0.5) return res.status(400).json({error:'Minimum GRAM withdrawal is 0.5 GRAM.'});
@@ -3194,30 +3199,4 @@ const server = app.listen(cfg.port, '0.0.0.0', () => {
           web_app: { url: cfg.appUrl }
         }
       });
-      console.log('Telegram Menu Button configured');
-    } catch (menuError) {
-      console.error('Telegram Menu Button setup failed:', menuError);
-    }
-
-    await bot.launch();
-
-    console.log(
-      `Telegram bot started${botUsername ? ` as @${botUsername}` : ''}`
-    );
-  } catch (error) {
-    console.error('Telegram bot launch failed:', error);
-    console.error(
-      'HTTP API remains online. Telegram bot polling is unavailable until the 409 conflict is resolved.'
-    );
-  }
-})();
-
-process.once('SIGINT', () => {
-  try { bot.stop('SIGINT'); } catch {}
-  server.close();
-});
-
-process.once('SIGTERM', () => {
-  try { bot.stop('SIGTERM'); } catch {}
-  server.close();
-});
+      console.log('Telegram Menu Button confi
