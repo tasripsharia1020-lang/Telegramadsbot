@@ -1671,14 +1671,19 @@ app.post('/api/gram-wallet/reverse-convert', requireMiniApp, async (req,res) => 
 app.post('/api/gram-wallet/withdraw', requireMiniApp, async (req,res) => {
   try {
     const amount=Number(req.body.amount), address=String(req.body.address||'').trim();
-    if(!Number.isFinite(amount)||amount<0.1||amount>1e12) return res.status(400).json({error:'Minimum GRAM withdrawal is 0.1 GRAM.'});
+    if(!Number.isFinite(amount)||amount<0.5||amount>1e12) return res.status(400).json({error:'Minimum GRAM withdrawal is 0.5 GRAM.'});
+    const {data:priorGramApproval,error:priorGramError}=await supabase.from('gram_wallet_withdrawals').select('id').eq('telegram_id',req.telegramUser.id).in('status',['approved','paid']).limit(1);
+    if(priorGramError) throw priorGramError;
+    if(!priorGramApproval?.length && Math.abs(amount-0.5)>1e-9) return res.status(400).json({error:'Your first GRAM withdrawal must be exactly 0.5 GRAM.'});
     if(!validTonAddress(address)) return res.status(400).json({error:'Enter a valid TON wallet address.'});
     const price=await getGramUsdPrice();
     const {data,error}=await supabase.rpc('create_gram_wallet_withdrawal',{p_telegram_id:req.telegramUser.id,p_amount:Number(amount.toFixed(9)),p_address:address,p_gram_usd_price:price});
     if(error) throw error;
     if(!data?.ok) return res.status(400).json({error:data?.reason==='insufficient_gram'?'Insufficient GRAM balance.':data?.reason==='pending_request'?'You already have a pending GRAM withdrawal.':'Could not create GRAM withdrawal.'});
     const user=req.telegramUser;
-    const adminMessage=`🔔 NEW GRAM WALLET WITHDRAWAL\n\n👤 User: ${escapeTelegramText(user.first_name||'User')}\n🆔 Telegram ID: ${user.id}\n💎 Amount: ${amount.toFixed(9)} GRAM\n💵 Indicative value: $${(amount*price).toFixed(4)}\n🌐 Network: TON\n💳 Wallet:\n${address}\n\n📌 Status: PENDING\n🧾 Request ID: ${data.id}`;
+    const displayName=[user.first_name,user.last_name].filter(Boolean).join(' ')||'User';
+    const username=user.username?`@${user.username}`:'';
+    const adminMessage=`🔔 NEW WITHDRAWAL REQUEST\n━━━━━━━━━━━━━━━━━━\n👤 User: ${escapeTelegramText(displayName)}${username?' ('+escapeTelegramText(username)+')':''}\n🆔 Telegram ID: ${user.id}\n💵 Amount: ${amount.toFixed(9)} GRAM\n🪙 Asset: GRAM (TON)\n💲 Indicative value: $${(amount*price).toFixed(4)}\n📬 Wallet: ${address}\n━━━━━━━━━━━━━━━━━━\n📌 Status: PENDING\n🧾 Request ID: ${data.id}`;
     let notified=false;
     try { await bot.telegram.sendMessage(cfg.adminId,adminMessage,Markup.inlineKeyboard([[Markup.button.callback('✅ Approve',`gramwd_approve_${data.id}`),Markup.button.callback('❌ Reject + Refund',`gramwd_reject_${data.id}`)]])); notified=true; }
     catch(e){console.error('GRAM withdrawal admin notification failed:',e)}
@@ -1946,15 +1951,19 @@ setTimeout(()=>{runDepositScanner();setInterval(runDepositScanner,30000);},8000)
 // ANV transaction history.
 app.get('/api/anv/history', requireMiniApp, async (req, res) => {
   try {
-    const [txResult, depositResult, swapResult] = await Promise.all([
+    const [txResult, depositResult, swapResult, usdtWithdrawResult, gramWithdrawResult] = await Promise.all([
       supabase.from('anv_transactions').select('id, amount, transaction_type, source, description, created_at').eq('telegram_id', req.telegramUser.id).order('created_at',{ascending:false}).limit(50),
       supabase.from('anv_deposit_invoices').select('id, credit_anv, network, asset, status, created_at, paid_at, transaction_hash').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30),
-      supabase.from('anv_swap_transactions').select('id, anv_amount, usdt_amount, created_at').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30)
+      supabase.from('anv_swap_transactions').select('id, anv_amount, usdt_amount, created_at').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30),
+      supabase.from('withdrawals').select('id,amount,status,created_at,payment_method').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30),
+      supabase.from('gram_wallet_withdrawals').select('id,amount,status,created_at').eq('telegram_id',req.telegramUser.id).order('created_at',{ascending:false}).limit(30)
     ]);
     if(txResult.error)throw txResult.error;
     const combined=[...(txResult.data||[])];
     if(!depositResult.error) for(const x of depositResult.data||[]) if(x.status!=='paid') combined.push({id:'deposit-'+x.id,amount:x.credit_anv,transaction_type:x.status==='pending'?'pending':x.status==='cancelled'?'cancelled':'expired',source:'Buy ANV · '+x.network,description:'Buy ANV deposit '+x.status,created_at:x.created_at});
     if(!swapResult.error) for(const x of swapResult.data||[]) combined.push({id:'swap-'+x.id,amount:x.anv_amount,transaction_type:'debit',source:'ANV Swap',description:`${x.anv_amount} ANV → USDT`,created_at:x.created_at});
+    if(!usdtWithdrawResult.error) for(const x of usdtWithdrawResult.data||[]) combined.push({id:'usdt-withdraw-'+x.id,amount:Number(x.amount||0)/1000000,asset:'USDT',transaction_type:String(x.status||'pending').toLowerCase(),source:'USDT withdrawal',description:'USDT withdrawal request',created_at:x.created_at});
+    if(!gramWithdrawResult.error) for(const x of gramWithdrawResult.data||[]) combined.push({id:'gram-withdraw-'+x.id,amount:Number(x.amount||0),asset:'GRAM',transaction_type:String(x.status||'pending').toLowerCase(),source:'GRAM withdrawal',description:'GRAM withdrawal request',created_at:x.created_at});
     combined.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
     res.set('Cache-Control','no-store');
     return res.json({transactions:combined.slice(0,100)});
@@ -2786,11 +2795,23 @@ bot.action(/^gramwd_(approve|reject)_([0-9a-f-]{36})$/i, async (ctx) => {
   if(ctx.from.id!==cfg.adminId)return ctx.answerCbQuery('Not authorized',{show_alert:true});
   try {
     const approve=ctx.match[1]==='approve',id=ctx.match[2];
+    const {data:request,error:lookupError}=await supabase.from('gram_wallet_withdrawals').select('id,telegram_id,amount,indicative_usd,payment_address').eq('id',id).maybeSingle();
+    if(lookupError)throw lookupError;
+    if(!request)return ctx.answerCbQuery('Withdrawal request not found.',{show_alert:true});
     const {data,error}=await supabase.rpc('process_gram_wallet_withdrawal',{p_id:id,p_admin:cfg.adminId,p_approve:approve,p_authorized_admin:cfg.adminId});
     if(error)throw error;
     if(!data?.ok)return ctx.answerCbQuery(data?.reason||'Could not process request.',{show_alert:true});
-    await ctx.editMessageText(`GRAM wallet withdrawal ${approve?'APPROVED — payout is pending.':'REJECTED — GRAM balance refunded.'}\n\nRequest: ${id}\nUser: ${data.telegram_id}\nAmount: ${Number(data.amount).toFixed(9)} GRAM`);
-    try { await bot.telegram.sendMessage(data.telegram_id,approve?`✅ Your GRAM withdrawal has been approved.\nRequest: ${id}\nPayout is still pending.`:`❌ Your GRAM withdrawal was rejected. ${Number(data.amount).toFixed(9)} GRAM has been returned to your GRAM wallet.\nRequest: ${id}`); } catch(e){console.warn('GRAM withdrawal user notification failed:',e.message)}
+    const telegramId=String(request.telegram_id||data.telegram_id||'');
+    let displayName='User';
+    try { const chat=await bot.telegram.getChat(Number(telegramId)); displayName=[chat.first_name,chat.last_name].filter(Boolean).join(' ')||'User'; if(chat.username)displayName+=' (@'+chat.username+')'; } catch(e){ console.warn('Could not load GRAM withdrawal user profile:',e.message); }
+    const maskedId=telegramId.length>2?telegramId.replace(/\d(?=\d{2})/g,'•'):telegramId;
+    const wallet=String(request.payment_address||'');
+    const maskedWallet=wallet.length>16?`${wallet.slice(0,8)}…${wallet.slice(-6)}`:wallet;
+    const receipt=approve
+      ? `✅ WITHDRAWAL APPROVED\n━━━━━━━━━━━━━━━━━━\n👤 User: ${displayName}\n🆔 ID: ${maskedId}\n💎 Amount: ${Number(request.amount).toFixed(9)} GRAM\n🪙 Asset: GRAM (TON)\n📬 Wallet: ${maskedWallet}\n━━━━━━━━━━━━━━━━━━\n🚀 Open ANV Verse: https://t.me/Adeearnbot`
+      : `❌ WITHDRAWAL REJECTED + REFUNDED\n━━━━━━━━━━━━━━━━━━\n👤 User: ${displayName}\n🆔 ID: ${maskedId}\n💎 Amount: ${Number(request.amount).toFixed(9)} GRAM\n🪙 Asset: GRAM (TON)\n🧾 ID: ${id}`;
+    await ctx.editMessageText(receipt);
+    try { await bot.telegram.sendMessage(Number(telegramId),approve?`✅ Your GRAM withdrawal has been approved.\nRequest: ${id}\nPayout is still pending.`:`❌ Your GRAM withdrawal was rejected. ${Number(request.amount).toFixed(9)} GRAM has been returned to your GRAM wallet.\nRequest: ${id}`); } catch(e){console.warn('GRAM withdrawal user notification failed:',e.message)}
     return ctx.answerCbQuery(approve?'Approved.':'Rejected and refunded.');
   } catch(e){console.error('GRAM withdrawal admin action error:',e);return ctx.answerCbQuery('Action failed. Check server logs.',{show_alert:true});}
 });
