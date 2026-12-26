@@ -1669,13 +1669,18 @@ app.post('/api/gram-wallet/withdraw', requireMiniApp, async (req,res) => {
   try {
     const amount=Number(req.body.amount), address=String(req.body.address||'').trim();
     if(!Number.isFinite(amount)||amount<=0||amount>1e12) return res.status(400).json({error:'Enter a valid GRAM amount.'});
-    if(Math.abs(amount-Number(amount.toFixed(4)))>1e-9) return res.status(400).json({error:'GRAM withdrawal amount can have up to 4 decimal places.'});
     const state=await getWithdrawalHistoryState(req.telegramUser.id);
     if(state.pending) return res.status(409).json({error:'Your previous withdrawal is still awaiting review.'});
     if(state.today) return res.status(429).json({error:'You have already submitted a withdrawal today. Please try again tomorrow.'});
     const price=await getGramUsdPrice();
-    if(!state.hasApproved){const trial=Number((0.01/price).toFixed(4));if(Math.abs(amount-trial)>0.0000000005)return res.status(400).json({error:`Your first test withdrawal must be ${trial.toFixed(4)} GRAM.`});}
-    else if(amount<0.5) return res.status(400).json({error:'Minimum GRAM withdrawal is 0.5 GRAM.'});
+    if(!state.hasApproved){
+      // The first trial amount is price-derived and must retain all 9 GRAM decimals.
+      const trial=Number((0.01/price).toFixed(9));
+      if(Math.abs(amount-trial)>0.0000000005)return res.status(400).json({error:`Your first test withdrawal must be ${trial.toFixed(9)} GRAM.`});
+    } else {
+      if(Math.abs(amount-Number(amount.toFixed(4)))>1e-9) return res.status(400).json({error:'GRAM withdrawal amount can have up to 4 decimal places.'});
+      if(amount<0.5) return res.status(400).json({error:'Minimum GRAM withdrawal is 0.5 GRAM.'});
+    }
     if(!validTonAddress(address)) return res.status(400).json({error:'Enter a valid TON wallet address.'});
     const slotReserved=await reserveDailyWithdrawalSlot(req.telegramUser.id);
     if(!slotReserved) return res.status(429).json({error:'You have already submitted a withdrawal today. Please try again tomorrow.'});
@@ -3201,6 +3206,4 @@ const server = app.listen(cfg.port, '0.0.0.0', () => {
       `Telegram bot started${botUsername ? ` as @${botUsername}` : ''}`
     );
   } catch (error) {
-    console.error('Telegram bot launch failed:', error);
-    console.error(
-      'HTTP API remains online. Telegram bot pol
+    con
