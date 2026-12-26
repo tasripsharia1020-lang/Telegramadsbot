@@ -1674,12 +1674,9 @@ app.post('/api/gram-wallet/withdraw', requireMiniApp, async (req,res) => {
     if(state.today) return res.status(429).json({error:'You have already submitted a withdrawal today. Please try again tomorrow.'});
     const price=await getGramUsdPrice();
     if(!state.hasApproved){
-      // First test withdrawal targets approximately $0.01; tolerate small live-price movement.
-      const trialUsd=amount*price;
-      if(!Number.isFinite(trialUsd)||Math.abs(trialUsd-0.01)>0.0005){
-        const trial=Number((0.01/price).toFixed(9));
-        return res.status(400).json({error:`Your first test withdrawal must be approximately $0.01 (about ${trial.toFixed(9)} GRAM at the current rate).`});
-      }
+      // The first trial amount is price-derived and must retain all 9 GRAM decimals.
+      const trial=Number((0.01/price).toFixed(9));
+      if(Math.abs(amount-trial)>0.0000000005)return res.status(400).json({error:`Your first test withdrawal must be ${trial.toFixed(9)} GRAM.`});
     } else {
       if(Math.abs(amount-Number(amount.toFixed(4)))>1e-9) return res.status(400).json({error:'GRAM withdrawal amount can have up to 4 decimal places.'});
       if(amount<0.5) return res.status(400).json({error:'Minimum GRAM withdrawal is 0.5 GRAM.'});
@@ -3203,4 +3200,10 @@ const server = app.listen(cfg.port, '0.0.0.0', () => {
       console.error('Telegram Menu Button setup failed:', menuError);
     }
 
-    await bo
+    await bot.launch();
+
+    console.log(
+      `Telegram bot started${botUsername ? ` as @${botUsername}` : ''}`
+    );
+  } catch (error) {
+    con
