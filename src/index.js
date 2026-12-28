@@ -1712,19 +1712,59 @@ function normalizeTonAddress(value) {
 }
 function usdToAnv(usd) { return Math.floor(Number(usd) * 2000); }
 async function getGramUsdPrice() {
-  let price=0;
-  try {
-    const r=await fetch('https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd',{signal:AbortSignal.timeout(10000)});
-    if(r.ok) price=Number((await r.json())?.['the-open-network']?.usd)||0;
-  } catch(e) { console.warn('CoinGecko GRAM price unavailable:',e.message); }
-  if(!Number.isFinite(price)||price<=0) {
+  const providers = [
+    {
+      name: 'CoinGecko',
+      url: 'https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd',
+      readPrice: data => Number(data?.['the-open-network']?.usd)
+    },
+    {
+      name: 'CoinPaprika',
+      url: 'https://api.coinpaprika.com/v1/tickers/toncoin-the-open-network?quotes=USD',
+      readPrice: data => Number(data?.quotes?.USD?.price)
+    },
+    {
+      name: 'Binance',
+      url: 'https://api.binance.com/api/v3/ticker/price?symbol=TONUSDT',
+      readPrice: data => Number(data?.price)
+    }
+  ];
+
+  const failures = [];
+  for (const provider of providers) {
     try {
-      const r=await fetch('https://api.coinpaprika.com/v1/tickers/toncoin-the-open-network?quotes=USD',{signal:AbortSignal.timeout(10000)});
-      if(r.ok) price=Number((await r.json())?.quotes?.USD?.price)||0;
-    } catch(e) { console.warn('CoinPaprika GRAM price unavailable:',e.message); }
+      const response = await fetch(provider.url, {
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(10000)
+      });
+
+      if (!response.ok) {
+        const detail = `HTTP ${response.status}`;
+        failures.push(`${provider.name}: ${detail}`);
+        console.warn(`[GRAM PRICE] ${provider.name} returned ${detail}`);
+        continue;
+      }
+
+      const data = await response.json();
+      const price = provider.readPrice(data);
+      if (Number.isFinite(price) && price > 0) {
+        console.info(`[GRAM PRICE] Live TON/USD price loaded from ${provider.name}: ${price}`);
+        return price;
+      }
+
+      failures.push(`${provider.name}: invalid or missing USD price`);
+      console.warn(`[GRAM PRICE] ${provider.name} returned an invalid or missing USD price`);
+    } catch (error) {
+      const detail = error?.name === 'TimeoutError'
+        ? 'request timed out after 10 seconds'
+        : (error?.message || 'request failed');
+      failures.push(`${provider.name}: ${detail}`);
+      console.warn(`[GRAM PRICE] ${provider.name} request failed: ${detail}`);
+    }
   }
-  if(!Number.isFinite(price)||price<=0) throw new Error('Live GRAM price is temporarily unavailable. Please try again shortly.');
-  return price;
+
+  console.error('[GRAM PRICE] All live price providers failed:', failures.join(' | '));
+  throw new Error('Live GRAM price is temporarily unavailable. Please try again shortly.');
 }
 app.get('/api/anv/deposit/rate', requireMiniApp, async (req,res)=>{
   try { const network=String(req.query.network||'').toUpperCase(); if(network!=='GRAM_TON')return res.status(400).json({error:'Unsupported rate request.'}); const gram_usd_price=await getGramUsdPrice(); res.set('Cache-Control','no-store'); return res.json({gram_usd_price,gram_per_anv:0.0005/gram_usd_price}); }
