@@ -1674,9 +1674,9 @@ app.post('/api/gram-wallet/withdraw', requireMiniApp, async (req,res) => {
     if(state.today) return res.status(429).json({error:'You have already submitted a withdrawal today. Please try again tomorrow.'});
     const price=await getGramUsdPrice();
     if(!state.hasApproved){
-      // The first trial amount is price-derived and must retain all 9 GRAM decimals.
-      const trial=Number((0.01/price).toFixed(9));
-      if(Math.abs(amount-trial)>0.0000000005)return res.status(400).json({error:`Your first test withdrawal must be ${trial.toFixed(9)} GRAM.`});
+      // The first trial withdrawal is exactly 0.01 GRAM.
+      const trial=0.01;
+      if(Math.abs(amount-trial)>0.0000000005)return res.status(400).json({error:'Your first test withdrawal must be exactly 0.010000000 GRAM.'});
     } else {
       if(Math.abs(amount-Number(amount.toFixed(4)))>1e-9) return res.status(400).json({error:'GRAM withdrawal amount can have up to 4 decimal places.'});
       if(amount<0.5) return res.status(400).json({error:'Minimum GRAM withdrawal is 0.5 GRAM.'});
@@ -2396,7 +2396,7 @@ app.get('/api/withdrawal/minimum', requireMiniApp, async (req, res) => {
     const minimum=state.hasApproved?500000:10000;
     let gramPrice=0; try { gramPrice=await getGramUsdPrice(); } catch {}
     res.set('Cache-Control', 'no-store');
-    return res.json({ minimum_withdrawal: minimum, first_withdrawal: !state.hasApproved, submitted_today: Boolean(state.today), gram_usd_price: gramPrice, gram_trial_amount: gramPrice>0?Number((0.01/gramPrice).toFixed(9)):0 });
+    return res.json({ minimum_withdrawal: minimum, first_withdrawal: !state.hasApproved, submitted_today: Boolean(state.today), gram_usd_price: gramPrice, gram_trial_amount: 0.01 });
   } catch (error) {
     console.error('Withdrawal minimum lookup error:', error);
     return res.status(500).json({ error: 'Could not load withdrawal minimum.' });
