@@ -1711,60 +1711,145 @@ function normalizeTonAddress(value) {
   }
 }
 function usdToAnv(usd) { return Math.floor(Number(usd) * 2000); }
-async function getGramUsdPrice() {
-  const providers = [
-    {
-      name: 'CoinGecko',
-      url: 'https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd',
-      readPrice: data => Number(data?.['the-open-network']?.usd)
-    },
-    {
-      name: 'CoinPaprika',
-      url: 'https://api.coinpaprika.com/v1/tickers/toncoin-the-open-network?quotes=USD',
-      readPrice: data => Number(data?.quotes?.USD?.price)
-    },
-    {
-      name: 'Binance',
-      url: 'https://api.binance.com/api/v3/ticker/price?symbol=TONUSDT',
-      readPrice: data => Number(data?.price)
-    }
-  ];
+// Shared live TON/USD quote cache. This prevents swap bursts from exhausting
+// public price APIs while keeping quotes fresh for balance-changing operations.
+let gramUsdPriceCache = { price: 0, fetchedAt: 0 };
+let gramUsdPriceInFlight = null;
+const gramUsdProviderCooldowns = new Map();
+const GRAM_PRICE_CACHE_TTL_MS = 15000;
+const GRAM_PRICE_STALE_LIMIT_MS = 60000;
 
-  const failures = [];
-  for (const provider of providers) {
-    try {
-      const response = await fetch(provider.url, {
-        headers: { accept: 'application/json' },
-        signal: AbortSignal.timeout(10000)
+async function getGramUsdPrice() {
+  const now = Date.now();
+  if (gramUsdPriceCache.price > 0 && now - gramUsdPriceCache.fetchedAt <= GRAM_PRICE_CACHE_TTL_MS) {
+    return gramUsdPriceCache.price;
+  }
+  if (gramUsdPriceInFlight) return gramUsdPriceInFlight;
+
+  gramUsdPriceInFlight = (async () => {
+    const providers = [
+      {
+        name: 'CoinGecko',
+        url: 'https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd',
+        readPrice: data => Number(data?.['the-open-network']?.usd)
+      },
+      {
+        name: 'Binance',
+        url: 'https://api.binance.com/api/v3/ticker/price?symbol=TONUSDT',
+        readPrice: data => Number(data?.price)
+      },
+      {
+        name: 'OKX',
+        url: 'https://www.okx.com/api/v5/market/ticker?instId=TON-USDT',
+        readPrice: data => data?.code === '0' ? Number(data?.data?.[0]?.last) : 0
+      },
+      {
+        name: 'Bybit',
+        url: 'https://api.bybit.com/v5/market/tickers?category=spot&symbol=TONUSDT',
+        readPrice: data => data?.retCode === 0 ? Number(data?.result?.list?.[0]?.lastPrice) : 0
+      },
+      {
+        name: 'Gate.io',
+        url: 'https://api.gateio.ws/api/v4/spot/tickers?currency_pair=TON_USDT',
+        readPrice: data => Number(Array.isArray(data) ? data?.[0]?.last : 0)
+      },
+      {
+        name: 'KuCoin',
+        url: 'https://api.kucoin.com/api/v1/market/orderbook/level1?symbol=TON-USDT',
+        readPrice: data => data?.code === '200000' ? Number(data?.data?.price) : 0
+      },
+      {
+        name: 'HTX',
+        url: 'https://api.huobi.pro/market/detail/merged?symbol=tonusdt',
+        readPrice: data => data?.status === 'ok' ? Number(data?.tick?.close) : 0
+      },
+      {
+        name: 'CoinPaprika',
+        url: 'https://api.coinpaprika.com/v1/tickers/toncoin-the-open-network?quotes=USD',
+        readPrice: data => Number(data?.quotes?.USD?.price)
+      }
+    ];
+
+    const failures = [];
+    const checks = providers
+      .filter(provider => (gramUsdProviderCooldowns.get(provider.name) || 0) <= Date.now())
+      .map(async provider => {
+        try {
+          const response = await fetch(provider.url, {
+            headers: { accept: 'application/json', 'user-agent': 'ANV-Verse/1.0' },
+            signal: AbortSignal.timeout(6500)
+          });
+          if (!response.ok) {
+            const status = response.status;
+            const cooldown = status === 429 ? 60000
+              : (status === 402 || status === 451 || status === 403) ? 1800000
+              : status >= 500 ? 20000 : 120000;
+            gramUsdProviderCooldowns.set(provider.name, Date.now() + cooldown);
+            failures.push(`${provider.name}: HTTP ${status}`);
+            console.warn(`[GRAM PRICE] ${provider.name} returned HTTP ${status}; cooldown ${Math.round(cooldown / 1000)}s`);
+            return null;
+          }
+
+          const data = await response.json();
+          const price = provider.readPrice(data);
+          if (!Number.isFinite(price) || price <= 0) {
+            gramUsdProviderCooldowns.set(provider.name, Date.now() + 30000);
+            failures.push(`${provider.name}: invalid price`);
+            console.warn(`[GRAM PRICE] ${provider.name} returned an invalid price`);
+            return null;
+          }
+
+          gramUsdProviderCooldowns.delete(provider.name);
+          console.info(`[GRAM PRICE] ${provider.name} quote: ${price}`);
+          return { name: provider.name, price };
+        } catch (error) {
+          const detail = error?.name === 'TimeoutError'
+            ? 'timeout after 6.5 seconds'
+            : (error?.message || 'request failed');
+          gramUsdProviderCooldowns.set(provider.name, Date.now() + 15000);
+          failures.push(`${provider.name}: ${detail}`);
+          console.warn(`[GRAM PRICE] ${provider.name} request failed: ${detail}`);
+          return null;
+        }
       });
 
-      if (!response.ok) {
-        const detail = `HTTP ${response.status}`;
-        failures.push(`${provider.name}: ${detail}`);
-        console.warn(`[GRAM PRICE] ${provider.name} returned ${detail}`);
-        continue;
-      }
+    const quotes = (await Promise.all(checks)).filter(Boolean);
+    if (quotes.length) {
+      const sorted = quotes.map(item => item.price).sort((a, b) => a - b);
+      const middle = Math.floor(sorted.length / 2);
+      const median = sorted.length % 2
+        ? sorted[middle]
+        : (sorted[middle - 1] + sorted[middle]) / 2;
+      // Ignore a clearly divergent exchange quote when multiple sources agree.
+      const agreeing = quotes.filter(item => Math.abs(item.price - median) / median <= 0.05);
+      const selected = agreeing.length
+        ? agreeing.map(item => item.price).sort((a, b) => a - b)
+        : sorted;
+      const index = Math.floor(selected.length / 2);
+      const price = selected.length % 2
+        ? selected[index]
+        : (selected[index - 1] + selected[index]) / 2;
 
-      const data = await response.json();
-      const price = provider.readPrice(data);
-      if (Number.isFinite(price) && price > 0) {
-        console.info(`[GRAM PRICE] Live TON/USD price loaded from ${provider.name}: ${price}`);
-        return price;
-      }
-
-      failures.push(`${provider.name}: invalid or missing USD price`);
-      console.warn(`[GRAM PRICE] ${provider.name} returned an invalid or missing USD price`);
-    } catch (error) {
-      const detail = error?.name === 'TimeoutError'
-        ? 'request timed out after 10 seconds'
-        : (error?.message || 'request failed');
-      failures.push(`${provider.name}: ${detail}`);
-      console.warn(`[GRAM PRICE] ${provider.name} request failed: ${detail}`);
+      gramUsdPriceCache = { price, fetchedAt: Date.now() };
+      console.info(`[GRAM PRICE] Live TON/USD quote accepted: ${price} from ${agreeing.length || quotes.length}/${quotes.length} agreeing provider(s)`);
+      return price;
     }
-  }
 
-  console.error('[GRAM PRICE] All live price providers failed:', failures.join(' | '));
-  throw new Error('Live GRAM price is temporarily unavailable. Please try again shortly.');
+    const cacheAge = Date.now() - gramUsdPriceCache.fetchedAt;
+    if (gramUsdPriceCache.price > 0 && cacheAge <= GRAM_PRICE_STALE_LIMIT_MS) {
+      console.warn(`[GRAM PRICE] Providers unavailable; using last verified quote (${Math.ceil(cacheAge / 1000)}s old). ${failures.join(' | ')}`);
+      return gramUsdPriceCache.price;
+    }
+
+    console.error('[GRAM PRICE] No live provider available and no sufficiently fresh verified quote:', failures.join(' | ') || 'all providers cooling down');
+    throw new Error('Live GRAM price is temporarily unavailable. Please try again shortly.');
+  })();
+
+  try {
+    return await gramUsdPriceInFlight;
+  } finally {
+    gramUsdPriceInFlight = null;
+  }
 }
 app.get('/api/anv/deposit/rate', requireMiniApp, async (req,res)=>{
   try { const network=String(req.query.network||'').toUpperCase(); if(network!=='GRAM_TON')return res.status(400).json({error:'Unsupported rate request.'}); const gram_usd_price=await getGramUsdPrice(); res.set('Cache-Control','no-store'); return res.json({gram_usd_price,gram_per_anv:0.0005/gram_usd_price}); }
