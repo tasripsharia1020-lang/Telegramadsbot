@@ -1716,8 +1716,12 @@ function usdToAnv(usd) { return Math.floor(Number(usd) * 2000); }
 let gramUsdPriceCache = { price: 0, fetchedAt: 0 };
 let gramUsdPriceInFlight = null;
 const gramUsdProviderCooldowns = new Map();
-const GRAM_PRICE_CACHE_TTL_MS = 15000;
-const GRAM_PRICE_STALE_LIMIT_MS = 60000;
+const GRAM_PRICE_CACHE_TTL_MS = 30000;
+// A verified quote may be reused for at most five minutes during provider outages.
+// The durable copy lives in the existing anv_settings table, so Render restarts
+// do not immediately erase the last known verified quote.
+const GRAM_PRICE_STALE_LIMIT_MS = 5 * 60 * 1000;
+const GRAM_PRICE_SETTING_KEY = 'gram_usd_price_cache';
 
 async function getGramUsdPrice() {
   const now = Date.now();
@@ -1830,15 +1834,54 @@ async function getGramUsdPrice() {
         ? selected[index]
         : (selected[index - 1] + selected[index]) / 2;
 
-      gramUsdPriceCache = { price, fetchedAt: Date.now() };
+      const fetchedAt = Date.now();
+      gramUsdPriceCache = { price, fetchedAt };
+      // Persist the verified quote in the existing settings table. A persistence
+      // failure must not discard a valid live quote or block a completed swap.
+      try {
+        const { error: cacheWriteError } = await supabase
+          .from('anv_settings')
+          .upsert(
+            { setting_key: GRAM_PRICE_SETTING_KEY, setting_value: JSON.stringify({ price, fetchedAt }) },
+            { onConflict: 'setting_key' }
+          );
+        if (cacheWriteError) throw cacheWriteError;
+      } catch (cacheError) {
+        console.warn('[GRAM PRICE] Could not persist verified quote:', cacheError?.message || cacheError);
+      }
       console.info(`[GRAM PRICE] Live TON/USD quote accepted: ${price} from ${agreeing.length || quotes.length}/${quotes.length} agreeing provider(s)`);
       return price;
     }
 
-    const cacheAge = Date.now() - gramUsdPriceCache.fetchedAt;
-    if (gramUsdPriceCache.price > 0 && cacheAge <= GRAM_PRICE_STALE_LIMIT_MS) {
+    // First use this process's cache, then recover the same verified quote from
+    // Supabase so a Render restart or another instance does not lose it.
+    let cachedQuote = gramUsdPriceCache;
+    let cacheAge = Date.now() - cachedQuote.fetchedAt;
+    if (!(cachedQuote.price > 0 && cacheAge <= GRAM_PRICE_STALE_LIMIT_MS)) {
+      try {
+        const { data: savedQuote, error: cacheReadError } = await supabase
+          .from('anv_settings')
+          .select('setting_value')
+          .eq('setting_key', GRAM_PRICE_SETTING_KEY)
+          .maybeSingle();
+        if (cacheReadError) throw cacheReadError;
+        const rawSavedQuote = savedQuote?.setting_value;
+        const parsed = typeof rawSavedQuote === 'string' ? JSON.parse(rawSavedQuote || '{}') : (rawSavedQuote || {});
+        const savedPrice = Number(parsed?.price);
+        const savedFetchedAt = Number(parsed?.fetchedAt);
+        const savedAge = Date.now() - savedFetchedAt;
+        if (Number.isFinite(savedPrice) && savedPrice > 0 && Number.isFinite(savedFetchedAt) && savedAge >= 0 && savedAge <= GRAM_PRICE_STALE_LIMIT_MS) {
+          cachedQuote = { price: savedPrice, fetchedAt: savedFetchedAt };
+          gramUsdPriceCache = cachedQuote;
+          cacheAge = savedAge;
+        }
+      } catch (cacheError) {
+        console.warn('[GRAM PRICE] Could not read persisted verified quote:', cacheError?.message || cacheError);
+      }
+    }
+    if (cachedQuote.price > 0 && cacheAge >= 0 && cacheAge <= GRAM_PRICE_STALE_LIMIT_MS) {
       console.warn(`[GRAM PRICE] Providers unavailable; using last verified quote (${Math.ceil(cacheAge / 1000)}s old). ${failures.join(' | ')}`);
-      return gramUsdPriceCache.price;
+      return cachedQuote.price;
     }
 
     console.error('[GRAM PRICE] No live provider available and no sufficiently fresh verified quote:', failures.join(' | ') || 'all providers cooling down');
