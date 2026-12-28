@@ -841,11 +841,58 @@ app.post('/api/special-tasks', requireMiniApp, requireAdmin, async (req, res) =>
       if (!parsedIconUrl || !['http:', 'https:'].includes(parsedIconUrl.protocol)) return res.status(400).json({ error: 'Enter a valid bot logo image URL.' });
     }
     if (!Number.isSafeInteger(reward) || reward < 1 || reward > 1000000000) return res.status(400).json({ error: 'Reward must be a whole number between 1 and 1,000,000,000 ANV.' });
+    let chatId = null;
+    if (taskType === 'join_group') {
+      const isTelegramHost = ['t.me', 'www.t.me', 'telegram.me', 'www.telegram.me'].includes(parsedUrl.hostname.toLowerCase());
+      const pathParts = parsedUrl.pathname.split('/').filter(Boolean);
+      const publicUsername = pathParts[0] || '';
+      if (
+        !isTelegramHost ||
+        !/^[A-Za-z0-9_]{5,32}$/.test(publicUsername) ||
+        publicUsername.toLowerCase() === 'joinchat'
+      ) {
+        return res.status(400).json({
+          error: 'For automatic verification, use the public Telegram group link (https://t.me/GroupUsername). Private invite links cannot be checked. Add the bot as an administrator first.'
+        });
+      }
+
+      let groupChat;
+      try {
+        groupChat = await bot.telegram.getChat(`@${publicUsername}`);
+      } catch (telegramError) {
+        console.error('Telegram group lookup failed:', telegramError?.description || telegramError?.message);
+        return res.status(400).json({
+          error: 'Could not find this public Telegram group. Check the group link and make sure the bot can access it.'
+        });
+      }
+
+      if (!['group', 'supergroup'].includes(groupChat.type)) {
+        return res.status(400).json({ error: 'The supplied Telegram link is not a group.' });
+      }
+
+      try {
+        const botInfo = await bot.telegram.getMe();
+        const botMember = await bot.telegram.getChatMember(groupChat.id, botInfo.id);
+        if (!['administrator', 'creator'].includes(botMember.status)) {
+          return res.status(400).json({
+            error: 'Please add the bot as an administrator to this Telegram group before creating the task.'
+          });
+        }
+      } catch (telegramError) {
+        console.error('Telegram bot-admin check failed:', telegramError?.description || telegramError?.message);
+        return res.status(400).json({
+          error: 'Could not verify bot admin access. Add the bot as an administrator to the group, then try again.'
+        });
+      }
+
+      chatId = groupChat.id;
+    }
+
     const { data, error } = await supabase.from('anv_special_tasks').insert({
-      title, task_type: taskType, task_url: parsedUrl.href, chat_id: null,
+      title, task_type: taskType, task_url: parsedUrl.href, chat_id: chatId,
       icon_url: parsedIconUrl?.href || null,
       reward_anv: reward, created_by: Number(req.telegramUser.id), status: 'active'
-    }).select('id,title,task_type,task_url,icon_url,reward_anv,status').single();
+    }).select('id,title,task_type,task_url,chat_id,icon_url,reward_anv,status').single();
     if (error) throw error;
     return res.json({ ok: true, task: data });
   } catch (error) {
@@ -859,9 +906,39 @@ app.post('/api/special-tasks/:id/claim', requireMiniApp, async (req, res) => {
   try {
     const taskId = Number(req.params.id);
     if (!Number.isSafeInteger(taskId) || taskId <= 0) return res.status(400).json({ error: 'Invalid task.' });
-    const { data: task, error: taskError } = await supabase.from('anv_special_tasks').select('id,title,reward_anv').eq('id', taskId).eq('status', 'active').maybeSingle();
+    const { data: task, error: taskError } = await supabase.from('anv_special_tasks').select('id,title,reward_anv,task_type,chat_id').eq('id', taskId).eq('status', 'active').maybeSingle();
     if (taskError) throw taskError;
     if (!task) return res.status(404).json({ error: 'This task is no longer available.' });
+
+    // A user must currently be a member of every admin-created group task.
+    // Previously credited rewards are never reversed if the user later leaves.
+    if (task.task_type === 'join_group') {
+      if (!task.chat_id) {
+        return res.status(409).json({ error: 'This group task is missing its Telegram group ID. Ask the task administrator to recreate it.' });
+      }
+      try {
+        const member = await bot.telegram.getChatMember(task.chat_id, Number(req.telegramUser.id));
+        const isMember =
+          ['creator', 'administrator', 'member'].includes(member.status) ||
+          (member.status === 'restricted' && member.is_member === true);
+        if (!isMember) {
+          return res.status(403).json({ error: 'Not joined — Reward denied.' });
+        }
+      } catch (telegramError) {
+        const description = String(telegramError?.description || telegramError?.message || '').toLowerCase();
+        if (
+          description.includes('user not found') ||
+          description.includes('not a member') ||
+          description.includes('chat member not found') ||
+          description.includes('user_id_invalid')
+        ) {
+          return res.status(403).json({ error: 'Not joined — Reward denied.' });
+        }
+        console.error('Telegram group membership verification failed:', telegramError?.description || telegramError?.message);
+        return res.status(502).json({ error: 'Could not verify group membership right now. Please try again.' });
+      }
+    }
+
     const { data, error } = await supabase.rpc('anv_claim_special_task', { p_task_id: taskId, p_telegram_id: Number(req.telegramUser.id) });
     if (error) throw error;
     if (!data?.ok) {
